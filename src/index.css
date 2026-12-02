@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Manrope", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-chmsu-50: #f0f9f3;
+  --color-chmsu-100: #dbf1e2;
+  --color-chmsu-200: #b9e2c8;
+  --color-chmsu-300: #87cca4;
+  --color-chmsu-400: #4fb07b;
+  --color-chmsu-500: #28935b;
+  --color-chmsu-600: #197646;
+  --color-chmsu-700: #145d38;
+  --color-chmsu-800: #124a2e;
+  --color-chmsu-900: #0f3d26;
+  --color-chmsu-950: #072215;
+
+  --color-gold-50: #fefce8;
+  --color-gold-100: #fef6c7;
+  --color-gold-200: #fde98a;
+  --color-gold-400: #e7b932;
+  --color-gold-500: #c8951a;
+  --color-gold-600: #a67412;
+  --color-gold-700: #845611;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-code {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd8cf;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9db8a6;
+}

@@ -1,46 +1,13 @@
-var __create = Object.create;
-var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames = Object.getOwnPropertyNames;
-var __getProtoOf = Object.getPrototypeOf;
-var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
-  // If the importer is in node compatibility mode or this is not an ESM
-  // file that has been converted to a CommonJS file using a Babel-
-  // compatible transform (i.e. "__esModule" has not been set), then set
-  // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
-  mod
-));
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
-
 // server/index.ts
-var index_exports = {};
-__export(index_exports, {
-  default: () => index_default
-});
-module.exports = __toCommonJS(index_exports);
-var import_node_crypto2 = __toESM(require("node:crypto"), 1);
-var import_node_fs = __toESM(require("node:fs"), 1);
-var import_node_path = __toESM(require("node:path"), 1);
-var import_cookie_parser = __toESM(require("cookie-parser"), 1);
-var import_cors = __toESM(require("cors"), 1);
-var import_config2 = require("dotenv/config");
-var import_express = __toESM(require("express"), 1);
-var import_jsonwebtoken = __toESM(require("jsonwebtoken"), 1);
-var import_multer = __toESM(require("multer"), 1);
+import crypto2 from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import "dotenv/config";
+import express from "express";
+import jwt from "jsonwebtoken";
+import multer from "multer";
 
 // src/utils/fileUtils.ts
 function generateTrackingNumber(existingDocs) {
@@ -155,9 +122,9 @@ function runDuplicateDetection(candidate, documents, rules, currentUserRole) {
 }
 
 // server/db.ts
-var import_node_crypto = __toESM(require("node:crypto"), 1);
-var import_config = require("dotenv/config");
-var import_pg = require("pg");
+import crypto from "node:crypto";
+import "dotenv/config";
+import { Client, Pool } from "pg";
 
 // src/constants/options.ts
 function createDefaultDuplicateRules() {
@@ -195,7 +162,7 @@ function createEmptyDuplicateMetrics() {
 // server/db.ts
 var CONNECTION_STRING = process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/doctrack";
 var USE_SSL = process.env.PGSSL === "true" || CONNECTION_STRING.includes("sslmode=require") || CONNECTION_STRING.includes("neon.tech") || CONNECTION_STRING.includes("supabase.co");
-var pool = new import_pg.Pool({
+var pool = new Pool({
   connectionString: CONNECTION_STRING,
   ssl: USE_SSL ? { rejectUnauthorized: false } : void 0,
   max: process.env.VERCEL ? 5 : 10,
@@ -304,7 +271,7 @@ async function ensureDatabaseExists() {
   } catch {
     return;
   }
-  const adminClient = new import_pg.Client({
+  const adminClient = new Client({
     connectionString: adminUrl,
     ssl: USE_SSL ? { rejectUnauthorized: false } : void 0
   });
@@ -324,17 +291,17 @@ async function ensureDatabaseExists() {
   }
 }
 function hashPassword(password) {
-  const salt = import_node_crypto.default.randomBytes(16).toString("hex");
-  const derived = import_node_crypto.default.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
   return `${salt}:${derived}`;
 }
 function verifyPassword(password, stored) {
   const [salt, expectedHex] = stored.split(":");
   if (!salt || !expectedHex) return false;
-  const derived = import_node_crypto.default.scryptSync(password, salt, 64);
+  const derived = crypto.scryptSync(password, salt, 64);
   const expected = Buffer.from(expectedHex, "hex");
   if (derived.length !== expected.length) return false;
-  return import_node_crypto.default.timingSafeEqual(derived, expected);
+  return crypto.timingSafeEqual(derived, expected);
 }
 function computeInitials(name) {
   const parts = name.replace(/^(Dr\.|Prof\.|Engr\.|Mr\.|Ms\.|Mrs\.|Atty\.|CPA)\s+/i, "").trim().split(/\s+/).filter(Boolean);
@@ -377,7 +344,7 @@ function ensureDbInitialized() {
 }
 async function saveStoredFile(params) {
   const safeOrig = params.originalName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const storedName = `${Date.now()}-${import_node_crypto.default.randomBytes(4).toString("hex")}-${safeOrig}`;
+  const storedName = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}-${safeOrig}`;
   await pool.query(
     `INSERT INTO stored_files (stored_name, original_name, mime_type, size_bytes, content)
      VALUES ($1, $2, $3, $4, $5)`,
@@ -456,7 +423,7 @@ async function getOfficeByCode(code) {
 async function createOffice(params) {
   const cleanCode = params.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   const cleanName = params.name.trim();
-  const id = `off-${cleanCode.toLowerCase()}-${import_node_crypto.default.randomBytes(3).toString("hex")}`;
+  const id = `off-${cleanCode.toLowerCase()}-${crypto.randomBytes(3).toString("hex")}`;
   const res = await pool.query(
     `INSERT INTO offices (id, code, name, building, head_name)
      VALUES ($1, $2, $3, $4, $5)
@@ -556,8 +523,8 @@ async function getUserRowById(id) {
 }
 async function createUserAccount(params) {
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  const id = `usr-${Date.now()}-${import_node_crypto.default.randomBytes(3).toString("hex")}`;
-  const passwordHash = params.password ? hashPassword(params.password) : hashPassword(import_node_crypto.default.randomBytes(24).toString("hex"));
+  const id = `usr-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
+  const passwordHash = params.password ? hashPassword(params.password) : hashPassword(crypto.randomBytes(24).toString("hex"));
   const initials = computeInitials(params.name);
   const res = await pool.query(
     `INSERT INTO users (
@@ -712,7 +679,7 @@ async function appendAuditLog(entry) {
   const year = (/* @__PURE__ */ new Date()).getFullYear();
   const full = {
     ...entry,
-    id: `AUD-${year}-${Math.floor(1e3 + Math.random() * 8999)}-${import_node_crypto.default.randomBytes(1).toString("hex")}`,
+    id: `AUD-${year}-${Math.floor(1e3 + Math.random() * 8999)}-${crypto.randomBytes(1).toString("hex")}`,
     timestamp: (/* @__PURE__ */ new Date()).toISOString()
   };
   await pool.query(
@@ -761,7 +728,7 @@ async function getSystemSettings() {
 }
 
 // server/index.ts
-var app = (0, import_express.default)();
+var app = express();
 var PORT = Number(process.env.PORT || 4e3);
 var JWT_SECRET = process.env.JWT_SECRET || "chmsu-talisay-doctrack-v2-dev-secret-key";
 var GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || "").trim();
@@ -769,13 +736,13 @@ var GOOGLE_ALLOWED_DOMAINS = (process.env.GOOGLE_ALLOWED_DOMAIN || "chmsu.edu.ph
 var COOKIE_NAME = "doctrack_session";
 app.set("trust proxy", 1);
 app.use(
-  (0, import_cors.default)({
+  cors({
     origin: true,
     credentials: true
   })
 );
-app.use(import_express.default.json({ limit: "10mb" }));
-app.use((0, import_cookie_parser.default)());
+app.use(express.json({ limit: "10mb" }));
+app.use(cookieParser());
 app.use("/api", async (req, res, next) => {
   if (req.path === "/health") {
     next();
@@ -791,8 +758,8 @@ app.use("/api", async (req, res, next) => {
     });
   }
 });
-var upload = (0, import_multer.default)({
-  storage: import_multer.default.memoryStorage(),
+var upload = multer({
+  storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024 }
 });
 function formatBytes(bytes) {
@@ -800,10 +767,10 @@ function formatBytes(bytes) {
   return kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb} KB`;
 }
 function sha256Buffer(buf) {
-  return `sha256:${import_node_crypto2.default.createHash("sha256").update(buf).digest("hex").slice(0, 24)}`;
+  return `sha256:${crypto2.createHash("sha256").update(buf).digest("hex").slice(0, 24)}`;
 }
 function setSessionCookie(res, user) {
-  const token = import_jsonwebtoken.default.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: "7d" });
+  const token = jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: "7d" });
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -815,7 +782,7 @@ async function optionalAuth(req, _res, next) {
   const token = req.cookies?.[COOKIE_NAME];
   if (token) {
     try {
-      const payload = import_jsonwebtoken.default.verify(token, JWT_SECRET);
+      const payload = jwt.verify(token, JWT_SECRET);
       const row = await getUserRowById(payload.sub);
       if (row && row.active) {
         req.user = mapUserRow(row);
@@ -2084,7 +2051,7 @@ app.post(
 );
 app.get("/api/files/:storedName", requireAuth, async (req, res) => {
   try {
-    const safeName = import_node_path.default.basename(String(req.params.storedName));
+    const safeName = path.basename(String(req.params.storedName));
     const downloadAs = typeof req.query.name === "string" && req.query.name.trim() ? req.query.name.trim() : safeName;
     const safeDownloadAs = downloadAs.replace(/"/g, "");
     const disposition = req.query.inline === "1" ? "inline" : "attachment";
@@ -2096,8 +2063,8 @@ app.get("/api/files/:storedName", requireAuth, async (req, res) => {
       return;
     }
     if (!process.env.VERCEL) {
-      const legacyPath = import_node_path.default.join(process.cwd(), "server", "uploads", safeName);
-      if (import_node_fs.default.existsSync(legacyPath)) {
+      const legacyPath = path.join(process.cwd(), "server", "uploads", safeName);
+      if (fs.existsSync(legacyPath)) {
         if (disposition === "inline") {
           res.setHeader("Content-Disposition", `inline; filename="${safeDownloadAs}"`);
           res.sendFile(legacyPath);
@@ -2536,7 +2503,7 @@ app.post("/api/admin/templates", requireAdmin, async (req, res) => {
     }
     const settings = await getSystemSettings();
     const newTemplate = {
-      id: `tpl-${Date.now()}-${import_node_crypto2.default.randomBytes(2).toString("hex")}`,
+      id: `tpl-${Date.now()}-${crypto2.randomBytes(2).toString("hex")}`,
       name: name.trim(),
       documentType: documentType.trim(),
       description: description?.trim() || "",
@@ -2594,11 +2561,11 @@ app.delete("/api/admin/templates/:id", requireAdmin, async (req, res) => {
   }
 });
 if (!process.env.VERCEL) {
-  const distDir = import_node_path.default.resolve(process.cwd(), "dist");
-  if (process.env.NODE_ENV === "production" && import_node_fs.default.existsSync(distDir)) {
-    app.use(import_express.default.static(distDir));
+  const distDir = path.resolve(process.cwd(), "dist");
+  if (process.env.NODE_ENV === "production" && fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
     app.get("/{*path}", (_req, res) => {
-      res.sendFile(import_node_path.default.join(distDir, "index.html"));
+      res.sendFile(path.join(distDir, "index.html"));
     });
   }
   async function startServer() {
@@ -2625,4 +2592,6 @@ if (!process.env.VERCEL) {
   void startServer();
 }
 var index_default = app;
-if(module.exports&&module.exports.default){module.exports=module.exports.default;}
+export {
+  index_default as default
+};

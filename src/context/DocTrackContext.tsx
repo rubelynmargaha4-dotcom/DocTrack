@@ -48,6 +48,7 @@ export interface SubmitDocumentPayload {
 interface DocTrackContextValue {
   authLoading: boolean;
   authConfig: AuthConfigResponse | null;
+  configError: string | null;
   currentUser: UserAccount | null;
   activeNav: NavSection;
   setActiveNav: (nav: NavSection) => void;
@@ -251,6 +252,7 @@ const EMPTY_STATE: BootstrapState = {
 export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authLoading, setAuthLoading] = useState(true);
   const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
+  const [configError, setConfigError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [state, setState] = useState<BootstrapState>(EMPTY_STATE);
   const [activeNav, setActiveNav] = useState<NavSection>('regular-dashboard');
@@ -286,6 +288,7 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const [cfg, me] = await Promise.all([api.getAuthConfig(), api.getMe()]);
         if (!mounted) return;
         setAuthConfig(cfg);
+        setConfigError(null);
         if (me.user && me.state) {
           setCurrentUser(me.user);
           setState(me.state);
@@ -293,6 +296,11 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       } catch (err) {
         console.error('Bootstrap error:', err);
+        if (mounted) {
+          setConfigError(
+            err instanceof Error ? err.message : 'Unable to connect to the DocTrack server.'
+          );
+        }
       } finally {
         if (mounted) setAuthLoading(false);
       }
@@ -792,6 +800,7 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       value={{
         authLoading,
         authConfig,
+        configError,
         currentUser,
         activeNav,
         setActiveNav,

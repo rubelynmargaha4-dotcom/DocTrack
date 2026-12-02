@@ -87,14 +87,21 @@ app.use(express.json({ limit: '10mb' }));
 app.use(cookieParser());
 
 // Ensure PostgreSQL schema & default settings are initialized (essential for Vercel serverless cold starts)
-app.use('/api', async (_req, res, next) => {
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/health') {
+    next();
+    return;
+  }
   try {
     await ensureDbInitialized();
     next();
   } catch (err) {
     console.error('Database initialization error:', err);
     res.status(500).json({
-      error: 'Database connection unavailable. Verify DATABASE_URL and PGSSL environment variables.',
+      error:
+        err instanceof Error
+          ? `Database connection error: ${err.message}`
+          : 'Database connection unavailable. Verify DATABASE_URL and PGSSL environment variables.',
     });
   }
 });

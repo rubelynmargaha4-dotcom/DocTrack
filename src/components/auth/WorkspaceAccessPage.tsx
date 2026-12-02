@@ -63,7 +63,8 @@ const GoogleLogo: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' })
 );
 
 export const WorkspaceAccessPage: React.FC = () => {
-  const { authConfig, loginWithCredentials, registerAccount, signInWithGoogle } = useDocTrack();
+  const { authConfig, configError, loginWithCredentials, registerAccount, signInWithGoogle } =
+    useDocTrack();
 
   const offices = authConfig?.offices ?? [];
   const usersCount = authConfig?.stats?.usersCount ?? 0;
@@ -606,11 +607,15 @@ export const WorkspaceAccessPage: React.FC = () => {
                     <button
                       type="button"
                       disabled={submitting}
-                      onClick={() =>
-                        setErrorMsg(
-                          `University Google Sign-In (${domainLabel}) requires a Google OAuth 2.0 Web Client ID. Add GOOGLE_CLIENT_ID in .env (with Authorized JavaScript Origin http://localhost:5173) and restart the server.`
-                        )
-                      }
+                      onClick={() => {
+                        if (configError) {
+                          setErrorMsg(`Backend connection error: ${configError}`);
+                        } else {
+                          setErrorMsg(
+                            `University Google Sign-In (${domainLabel}) requires GOOGLE_CLIENT_ID in your server environment variables (Authorized JavaScript Origin: ${window.location.origin}).`
+                          );
+                        }
+                      }}
                       className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
                     >
                       <GoogleLogo className="h-4 w-4" />
@@ -628,10 +633,10 @@ export const WorkspaceAccessPage: React.FC = () => {
                 <div className="flex-grow border-t border-slate-200" />
               </div>
 
-              {errorMsg && (
+              {(errorMsg || configError) && (
                 <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-800">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                  <span>{errorMsg}</span>
+                  <span>{errorMsg || `Server connection error: ${configError}`}</span>
                 </div>
               )}
 

@@ -1,29 +1,41 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
   ArrowRight,
+  ArrowUpDown,
   Building2,
+  Calendar,
   CheckCircle2,
   Clock,
   Download,
   Eye,
   FileCheck2,
   FileDown,
+  FileText,
+  Filter,
   Inbox,
   Lock,
   Paperclip,
   RotateCcw,
   Send,
   UploadCloud,
+  User,
 } from 'lucide-react';
 import { useDocTrack } from '../../context/DocTrackContext';
+import type { DocumentPriority } from '../../types/doctrack';
 import {
   formatDateTime,
   formatDurationHours,
   hoursSince,
 } from '../../utils/fileUtils';
-import { DocumentStatusBadge, PriorityBadge } from '../common/StatusBadge';
+import { DocumentStatusBadge, FolderBadge, PriorityBadge } from '../common/StatusBadge';
+
+const PRIORITY_RANK: Record<DocumentPriority, number> = {
+  Confidential: 3,
+  Urgent: 2,
+  Standard: 1,
+};
 
 interface ReviewInboxViewProps {
   initialTab?: 'needs-review' | 'finished';
@@ -35,6 +47,8 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
   const {
     currentUser,
     documents,
+    offices,
+    folders,
     finishedReviews,
     notificationRules,
     inboxSelectedDocId,
@@ -54,6 +68,9 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
 
   const [tab, setTab] = useState<'needs-review' | 'finished'>(initialTab);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(inboxSelectedDocId);
+  const [folderFilter, setFolderFilter] = useState<string>('ALL');
+  const [originFilter, setOriginFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'date-desc' | 'date-asc' | 'priority'>('date-desc');
   const [remarksError, setRemarksError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const signedFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -68,16 +85,47 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
     }
   }, [inboxSelectedDocId]);
 
-  if (!currentUser) return null;
+  const rawNeedsReviewDocs = useMemo(() => {
+    if (!currentUser) return [];
+    return documents.filter((d) => {
+      const curStep = d.approvalPath[d.currentStepIndex];
+      return (
+        curStep &&
+        curStep.officeId === currentUser.officeId &&
+        (d.status === 'Awaiting Receipt' || d.status === 'In Review' || d.status === 'Approved')
+      );
+    });
+  }, [documents, currentUser]);
 
-  const needsReviewDocs = documents.filter((d) => {
-    const curStep = d.approvalPath[d.currentStepIndex];
-    return (
-      curStep &&
-      curStep.officeId === currentUser.officeId &&
-      (d.status === 'Awaiting Receipt' || d.status === 'In Review' || d.status === 'Approved')
-    );
-  });
+  const needsReviewDocs = useMemo(() => {
+    const filtered = rawNeedsReviewDocs.filter((d) => {
+      if (folderFilter !== 'ALL') {
+        if (folderFilter === 'UNASSIGNED') {
+          if (d.folderId) return false;
+        } else if (d.folderId !== folderFilter) {
+          return false;
+        }
+      }
+      if (originFilter !== 'ALL' && d.originatingOfficeId !== originFilter) {
+        return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'priority') {
+        const diff = (PRIORITY_RANK[b.priority] ?? 0) - (PRIORITY_RANK[a.priority] ?? 0);
+        if (diff !== 0) return diff;
+        return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime();
+      }
+      if (sortBy === 'date-asc') {
+        return new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime();
+      }
+      return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime();
+    });
+  }, [rawNeedsReviewDocs, folderFilter, originFilter, sortBy]);
+
+  if (!currentUser) return null;
 
   const officeFinished = finishedReviews.filter((r) => r.officeId === currentUser.officeId);
 
@@ -155,7 +203,9 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
 
   const nextOfficeInPath = selectedDoc
     ? selectedDoc.approvalPath[selectedDoc.currentStepIndex + 1]?.officeName ??
-      `${selectedDoc.originatingOfficeName} (Final Completion & Archive)`
+      (selectedDoc.folderName
+        ? `Archive → ${selectedDoc.folderName} → ${selectedDoc.documentType}`
+        : `Archive → ${selectedDoc.documentType}`)
     : '';
 
   const isStep1Approved = Boolean(selectedDoc?.currentStepApprovedDraft);
@@ -220,101 +270,208 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
 
       {/* VIEW 1: NEEDS REVIEW */}
       {tab === 'needs-review' && (
-        <div className="grid gap-5 lg:grid-cols-12">
-          {/* Left Document Queue List */}
-          <div className="space-y-2.5 lg:col-span-4">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Active Queue ({needsReviewDocs.length})
+        <div className="space-y-4">
+          {/* Approver Filter & Sort Bar */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+              <Filter className="h-4 w-4 text-chmsu-700" />
+              <span>Filter &amp; Sort Queue</span>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                {needsReviewDocs.length} of {rawNeedsReviewDocs.length}
+              </span>
             </div>
 
-            {needsReviewDocs.length === 0 ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-                <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
-                <div className="mt-2 font-display text-sm font-bold text-slate-900">
-                  Inbox Clear!
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  All documents assigned to {currentUser.officeName} have been processed. Check the{' '}
-                  <button
-                    type="button"
-                    onClick={() => setTab('finished')}
-                    className="font-semibold text-chmsu-700 underline cursor-pointer"
-                  >
-                    Finished Reviewed
-                  </button>{' '}
-                  tab for archived releases.
-                </p>
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <div className="flex items-center gap-1.5">
+                <label className="font-semibold text-slate-500">Folder:</label>
+                <select
+                  value={folderFilter}
+                  onChange={(e) => setFolderFilter(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  <option value="ALL">All Folders</option>
+                  {folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                  <option value="UNASSIGNED">Uncategorized</option>
+                </select>
               </div>
-            ) : (
-              needsReviewDocs.map((doc) => {
-                const isSelected = selectedDoc?.id === doc.id;
-                const hrs = hoursSince(doc.currentOfficeEnteredAt);
-                const delayed = hrs >= notificationRules.initialReminderHours;
-                return (
-                  <button
-                    key={doc.id}
-                    type="button"
-                    onClick={() => handleSelectDoc(doc.id)}
-                    className={`w-full rounded-2xl border p-4 text-left transition cursor-pointer ${
-                      isSelected
-                        ? 'border-chmsu-600 bg-chmsu-50/60 shadow-xs ring-2 ring-chmsu-600/15'
-                        : 'border-slate-200 bg-white hover:border-chmsu-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-code text-xs font-bold text-chmsu-800">
-                        {doc.trackingNumber}
-                      </span>
-                      <DocumentStatusBadge status={doc.status} />
-                    </div>
-                    <div className="mt-2 line-clamp-2 text-sm font-bold text-slate-900">
-                      {doc.title}
-                    </div>
-                    <div className="mt-1 text-xs text-slate-500">{doc.originatingOfficeName}</div>
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <PriorityBadge priority={doc.priority} />
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          delayed ? 'text-rose-700' : 'text-slate-500'
-                        }`}
-                      >
-                        {delayed ? (
-                          <AlertTriangle className="h-3 w-3" />
-                        ) : (
-                          <Clock className="h-3 w-3" />
-                        )}
-                        {formatDurationHours(hrs)} in office
-                      </span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
+
+              <div className="flex items-center gap-1.5">
+                <label className="font-semibold text-slate-500">Origin Office:</label>
+                <select
+                  value={originFilter}
+                  onChange={(e) => setOriginFilter(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  <option value="ALL">All Origin Offices</option>
+                  {offices.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.code} — {o.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
+                <label className="font-semibold text-slate-500">Sort by:</label>
+                <select
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(e.target.value as 'date-desc' | 'date-asc' | 'priority')
+                  }
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-800 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  <option value="date-desc">Date Submitted (Newest)</option>
+                  <option value="date-asc">Date Submitted (Oldest)</option>
+                  <option value="priority">Priority (Highest First)</option>
+                </select>
+              </div>
+
+              {(folderFilter !== 'ALL' || originFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFolderFilter('ALL');
+                    setOriginFilter('ALL');
+                  }}
+                  className="font-semibold text-chmsu-700 hover:underline cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Right Inspection & 3-Step Signing Workflow */}
-          <div className="lg:col-span-8">
-            {!selectedDoc ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-                Select a document from the queue to inspect metadata and begin the signing workflow.
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* Left Document Queue List */}
+            <div className="space-y-2.5 lg:col-span-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Active Queue ({needsReviewDocs.length})
               </div>
-            ) : (
-              <div className="space-y-5">
-                {/* Metadata Inspector Card */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-lg bg-chmsu-50 px-2.5 py-1 font-mono-code text-xs font-bold text-chmsu-900 ring-1 ring-chmsu-200">
-                          {selectedDoc.trackingNumber}
+
+              {needsReviewDocs.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
+                  <div className="mt-2 font-display text-sm font-bold text-slate-900">
+                    {rawNeedsReviewDocs.length === 0 ? 'Inbox Clear!' : 'No Matching Documents'}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {rawNeedsReviewDocs.length === 0
+                      ? `All documents assigned to ${currentUser.officeName} have been processed.`
+                      : 'Try clearing or adjusting your Folder or Origin Office filters above.'}
+                  </p>
+                </div>
+              ) : (
+                needsReviewDocs.map((doc) => {
+                  const isSelected = selectedDoc?.id === doc.id;
+                  const hrs = hoursSince(doc.currentOfficeEnteredAt);
+                  const delayed = hrs >= notificationRules.initialReminderHours;
+                  return (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => handleSelectDoc(doc.id)}
+                      className={`w-full rounded-2xl border p-4 text-left transition cursor-pointer ${
+                        isSelected
+                          ? 'border-chmsu-600 bg-chmsu-50/60 shadow-xs ring-2 ring-chmsu-600/15'
+                          : 'border-slate-200 bg-white hover:border-chmsu-300'
+                      }`}
+                    >
+                      {/* Row 1: Tracking Number + Current Status */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono-code text-xs font-bold text-chmsu-800">
+                          {doc.trackingNumber}
                         </span>
-                        <DocumentStatusBadge status={selectedDoc.status} />
-                        <PriorityBadge priority={selectedDoc.priority} />
+                        <DocumentStatusBadge status={doc.status} />
                       </div>
-                      <h3 className="mt-2.5 font-display text-lg font-extrabold text-slate-900">
-                        {selectedDoc.title}
-                      </h3>
-                    </div>
+
+                      {/* Row 2: Folder Label (colored tag) + Priority */}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {doc.folderName && (
+                          <FolderBadge name={doc.folderName} color={doc.folderColor} />
+                        )}
+                        <PriorityBadge priority={doc.priority} />
+                      </div>
+
+                      {/* Row 3: Title & Document Type */}
+                      <div className="mt-2 line-clamp-2 text-sm font-bold text-slate-900">
+                        {doc.title}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-chmsu-800">
+                        <FileText className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{doc.documentType}</span>
+                      </div>
+
+                      {/* Row 4: Origin (Office + Sender) & Date Submitted */}
+                      <div className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
+                        <div className="flex items-center gap-1.5">
+                          <User className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span className="truncate">
+                            <strong>Origin:</strong> {doc.originatingOfficeName} ·{' '}
+                            {doc.submittedByName}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 text-slate-500">
+                            <Calendar className="h-3 w-3 shrink-0 text-slate-400" />
+                            {formatDateTime(doc.submittedAt)}
+                          </span>
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 font-semibold ${
+                              delayed ? 'text-rose-700' : 'text-slate-500'
+                            }`}
+                          >
+                            {delayed ? (
+                              <AlertTriangle className="h-3 w-3" />
+                            ) : (
+                              <Clock className="h-3 w-3" />
+                            )}
+                            {formatDurationHours(hrs)}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Right Inspection & 3-Step Signing Workflow */}
+            <div className="lg:col-span-8">
+              {!selectedDoc ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                  Select a document from the queue to inspect metadata and begin the signing workflow.
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {/* Metadata Inspector Card */}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-lg bg-chmsu-50 px-2.5 py-1 font-mono-code text-xs font-bold text-chmsu-900 ring-1 ring-chmsu-200">
+                            {selectedDoc.trackingNumber}
+                          </span>
+                          <DocumentStatusBadge status={selectedDoc.status} />
+                          {selectedDoc.folderName && (
+                            <FolderBadge
+                              name={selectedDoc.folderName}
+                              color={selectedDoc.folderColor}
+                            />
+                          )}
+                          <PriorityBadge priority={selectedDoc.priority} />
+                        </div>
+                        <h3 className="mt-2.5 font-display text-lg font-extrabold text-slate-900">
+                          {selectedDoc.title}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Submitted {formatDateTime(selectedDoc.submittedAt)} · {selectedDoc.documentType}
+                        </p>
+                      </div>
 
                     {selectedDoc.status === 'Awaiting Receipt' && (
                       <button
@@ -642,6 +799,7 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 

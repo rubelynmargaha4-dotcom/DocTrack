@@ -21,13 +21,14 @@ import type {
   DuplicateMatchResult,
 } from '../../types/doctrack';
 import { formatDateTime } from '../../utils/fileUtils';
-import { DocumentStatusBadge } from '../common/StatusBadge';
+import { DocumentStatusBadge, FolderBadge } from '../common/StatusBadge';
 import { ApprovalPathBuilder, type BuilderStep } from './ApprovalPathBuilder';
 
 export const DocumentSubmissionView: React.FC = () => {
   const {
     currentUser,
     offices,
+    documentTypes,
     duplicateRules,
     checkDuplicates,
     submitDocument,
@@ -40,7 +41,10 @@ export const DocumentSubmissionView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [title, setTitle] = useState('');
-  const [documentType, setDocumentType] = useState(DOCUMENT_TYPES[0]);
+  const [selectedDocTypeId, setSelectedDocTypeId] = useState(documentTypes[0]?.id ?? '');
+  const [documentType, setDocumentType] = useState(
+    documentTypes[0]?.name ?? DOCUMENT_TYPES[0]
+  );
   const [requiredAction, setRequiredAction] = useState(REQUIRED_ACTIONS[0]);
   const [originatingOfficeId, setOriginatingOfficeId] = useState(
     currentUser?.officeId ?? offices[0]?.id ?? ''
@@ -61,6 +65,20 @@ export const DocumentSubmissionView: React.FC = () => {
       ? [{ uid: 'init-1', officeId: defaultOffice.id, stageLabel: 'Initial Review & Approval' }]
       : [];
   });
+
+  useEffect(() => {
+    if (documentTypes.length > 0) {
+      const existing = documentTypes.find((dt) => dt.id === selectedDocTypeId);
+      if (!existing) {
+        setSelectedDocTypeId(documentTypes[0].id);
+        setDocumentType(documentTypes[0].name);
+      } else if (existing.name !== documentType) {
+        setDocumentType(existing.name);
+      }
+    }
+  }, [documentTypes, selectedDocTypeId, documentType]);
+
+  const activeLinkedDocType = documentTypes.find((dt) => dt.id === selectedDocTypeId) ?? null;
 
   useEffect(() => {
     if (offices.length > 0 && !offices.some((o) => o.id === originatingOfficeId)) {
@@ -182,7 +200,8 @@ export const DocumentSubmissionView: React.FC = () => {
 
       const created = await submitDocument({
         title: title.trim(),
-        documentType,
+        documentTypeId: activeLinkedDocType?.id,
+        documentType: activeLinkedDocType?.name ?? documentType,
         requiredAction,
         originatingOfficeId,
         priority,
@@ -267,7 +286,8 @@ export const DocumentSubmissionView: React.FC = () => {
     try {
       const created = await submitDocument({
         title: title.trim(),
-        documentType,
+        documentTypeId: activeLinkedDocType?.id,
+        documentType: activeLinkedDocType?.name ?? documentType,
         requiredAction,
         originatingOfficeId,
         priority,
@@ -371,9 +391,10 @@ export const DocumentSubmissionView: React.FC = () => {
               <div className="mt-0.5 font-bold text-slate-900">{doc.title}</div>
             </div>
             <div>
-              <span className="text-slate-500">Type & Required Action</span>
-              <div className="mt-0.5 font-semibold text-slate-800">
-                {doc.documentType} · {doc.requiredAction}
+              <span className="text-slate-500">Type &amp; Folder Category</span>
+              <div className="mt-1 flex flex-wrap items-center gap-2 font-semibold text-slate-800">
+                <span>{doc.documentType}</span>
+                {doc.folderName && <FolderBadge name={doc.folderName} color={doc.folderColor} />}
               </div>
             </div>
             <div>
@@ -457,17 +478,54 @@ export const DocumentSubmissionView: React.FC = () => {
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 Document Type
               </label>
-              <select
-                value={documentType}
-                onChange={(e) => setDocumentType(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
-              >
-                {DOCUMENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+              {documentTypes.length > 0 ? (
+                <>
+                  <select
+                    value={selectedDocTypeId}
+                    onChange={(e) => {
+                      const picked = documentTypes.find((dt) => dt.id === e.target.value);
+                      setSelectedDocTypeId(e.target.value);
+                      if (picked) setDocumentType(picked.name);
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                  >
+                    {documentTypes.map((dt) => (
+                      <option key={dt.id} value={dt.id}>
+                        {dt.name}
+                      </option>
+                    ))}
+                  </select>
+                  {activeLinkedDocType && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">
+                      <span>Auto-assigned folder:</span>
+                      <FolderBadge
+                        name={activeLinkedDocType.folderName}
+                        color={activeLinkedDocType.folderColor}
+                      />
+                      <span className="text-slate-400">
+                        (Archive → {activeLinkedDocType.folderName})
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <select
+                    value={documentType}
+                    onChange={(e) => setDocumentType(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                  >
+                    {DOCUMENT_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    No folder-linked document types configured by an administrator yet.
+                  </p>
+                </>
+              )}
             </div>
 
             <div>

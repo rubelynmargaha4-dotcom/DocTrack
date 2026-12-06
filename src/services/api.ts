@@ -2,10 +2,13 @@ import type {
   ApprovalPathTemplate,
   AuditLogEntry,
   DocumentRecord,
+  DocumentTypeItem,
   DuplicateMatchResult,
   DuplicateMetrics,
   DuplicateRuleSettings,
   FinishedReviewRecord,
+  FolderColor,
+  FolderInfo,
   NotificationRuleSettings,
   OfficeInfo,
   UserAccount,
@@ -15,6 +18,8 @@ import type {
 export interface BootstrapState {
   users: UserAccount[];
   offices: OfficeInfo[];
+  folders: FolderInfo[];
+  documentTypes: DocumentTypeItem[];
   templates: ApprovalPathTemplate[];
   documents: DocumentRecord[];
   finishedReviews: FinishedReviewRecord[];
@@ -365,4 +370,52 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+
+  createFolder: (payload: { name: string; labelColor: FolderColor }) =>
+    requestJson<{ folder: FolderInfo; state: BootstrapState }>('/api/admin/folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  updateFolder: (folderId: string, payload: { name: string; labelColor: FolderColor }) =>
+    requestJson<{ folder: FolderInfo; state: BootstrapState }>(
+      `/api/admin/folders/${encodeURIComponent(folderId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteFolder: (folderId: string) =>
+    requestJson<{ state: BootstrapState }>(`/api/admin/folders/${encodeURIComponent(folderId)}`, {
+      method: 'DELETE',
+    }),
+
+  createDocumentType: (payload: { name: string; folderId: string }) =>
+    requestJson<{ documentType: DocumentTypeItem; state: BootstrapState }>(
+      '/api/admin/document-types',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  updateDocumentType: (typeId: string, payload: { name: string; folderId: string }) =>
+    requestJson<{ documentType: DocumentTypeItem; state: BootstrapState }>(
+      `/api/admin/document-types/${encodeURIComponent(typeId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteDocumentType: (typeId: string) =>
+    requestJson<{ state: BootstrapState }>(
+      `/api/admin/document-types/${encodeURIComponent(typeId)}`,
+      { method: 'DELETE' }
+    ),
 };

@@ -26,7 +26,7 @@ import {
   formatDurationHours,
   hoursSince,
 } from '../../utils/fileUtils';
-import { DocumentStatusBadge, PriorityBadge } from '../common/StatusBadge';
+import { DocumentStatusBadge, FolderBadge, PriorityBadge } from '../common/StatusBadge';
 
 export const DocumentTrackingView: React.FC = () => {
   const {
@@ -315,14 +315,29 @@ export const DocumentTrackingView: React.FC = () => {
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-lg bg-chmsu-50 px-2.5 py-1 font-mono-code text-sm font-bold text-chmsu-900 ring-1 ring-chmsu-200">
                     {activeDoc.trackingNumber}
                   </span>
+                  {activeDoc.folderName && (
+                    <FolderBadge name={activeDoc.folderName} color={activeDoc.folderColor} />
+                  )}
                   <PriorityBadge priority={activeDoc.priority} />
                 </div>
                 <DocumentStatusBadge status={activeDoc.status} />
               </div>
+
+              {activeDoc.archivedAt && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs text-emerald-950">
+                  <span>
+                    <strong>Auto-Archived (Read-Only):</strong> Archive →{' '}
+                    {activeDoc.folderName || 'General'} → {activeDoc.documentType}
+                  </span>
+                  <span className="font-mono-code text-[11px] text-emerald-800">
+                    Archived {formatDateTime(activeDoc.archivedAt)}
+                  </span>
+                </div>
+              )}
 
               <h3 className="mt-3 font-display text-xl font-extrabold text-slate-900">
                 {activeDoc.title}

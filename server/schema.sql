@@ -1,5 +1,5 @@
--- DocTrack v2 — Enhanced Document Tracking System (CHMSU Talisay Campus)
--- PostgreSQL 17 Schema Definition (Zero Hardcoded / Seeded Data)
+-- DocTrack — Document Tracking System (CHMSU Talisay Campus)
+-- PostgreSQL 17 Schema Definition
 
 CREATE TABLE IF NOT EXISTS offices (
   id TEXT PRIMARY KEY,
@@ -11,6 +11,22 @@ CREATE TABLE IF NOT EXISTS offices (
 );
 
 CREATE INDEX IF NOT EXISTS idx_offices_code ON offices (UPPER(code));
+
+CREATE TABLE IF NOT EXISTS folders (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  label_color TEXT NOT NULL DEFAULT 'blue',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS document_types (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_types_folder ON document_types (folder_id);
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -35,13 +51,23 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
 CREATE TABLE IF NOT EXISTS documents (
   id TEXT PRIMARY KEY,
   tracking_number TEXT NOT NULL UNIQUE,
+  folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
+  origin_office_id TEXT,
+  archived_at TIMESTAMPTZ,
   data_json JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
 );
 
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS origin_office_id TEXT;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+
 CREATE INDEX IF NOT EXISTS idx_documents_tracking ON documents (tracking_number);
 CREATE INDEX IF NOT EXISTS idx_documents_created_at ON documents (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_documents_folder_id ON documents (folder_id);
+CREATE INDEX IF NOT EXISTS idx_documents_origin_office_id ON documents (origin_office_id);
+CREATE INDEX IF NOT EXISTS idx_documents_archived_at ON documents (archived_at DESC);
 
 CREATE TABLE IF NOT EXISTS finished_reviews (
   id TEXT PRIMARY KEY,

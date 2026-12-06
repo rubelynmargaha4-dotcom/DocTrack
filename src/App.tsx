@@ -4,6 +4,7 @@ import { AdminAnalyticsView } from './components/admin/AdminAnalyticsView';
 import { AllDocumentsView } from './components/admin/AllDocumentsView';
 import { AuditTrailView } from './components/admin/AuditTrailView';
 import { DuplicateRulesView } from './components/admin/DuplicateRulesView';
+import { FoldersTypesView } from './components/admin/FoldersTypesView';
 import { NotificationRulesView } from './components/admin/NotificationRulesView';
 import { OfficesPathsView } from './components/admin/OfficesPathsView';
 import { UsersRolesView } from './components/admin/UsersRolesView';
@@ -13,6 +14,7 @@ import { WorkspaceAccessPage } from './components/auth/WorkspaceAccessPage';
 import { ChmsuSeal } from './components/common/StatusBadge';
 import { AppShell } from './components/layout/AppShell';
 import { RegularDashboard } from './components/regular/RegularDashboard';
+import { ArchiveView } from './components/shared/ArchiveView';
 import { DocumentSubmissionView } from './components/shared/DocumentSubmissionView';
 import { DocumentTrackingView } from './components/shared/DocumentTrackingView';
 import { DocTrackProvider, useDocTrack } from './context/DocTrackContext';
@@ -45,6 +47,8 @@ const DocTrackRouter: React.FC = () => {
         return <DocumentSubmissionView />;
       case 'track-document':
         return <DocumentTrackingView />;
+      case 'document-archive':
+        return <ArchiveView />;
 
       // Office Staff / Approver
       case 'approver-dashboard':
@@ -63,6 +67,8 @@ const DocTrackRouter: React.FC = () => {
         return <AdminAnalyticsView />;
       case 'admin-documents':
         return <AllDocumentsView />;
+      case 'admin-folders':
+        return <FoldersTypesView />;
       case 'admin-users':
         return <UsersRolesView />;
       case 'admin-offices':

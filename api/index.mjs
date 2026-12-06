@@ -179,6 +179,21 @@ CREATE TABLE IF NOT EXISTS offices (
 );
 CREATE INDEX IF NOT EXISTS idx_offices_code ON offices (UPPER(code));
 
+CREATE TABLE IF NOT EXISTS folders (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  label_color TEXT NOT NULL DEFAULT 'blue',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS document_types (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_document_types_folder ON document_types (folder_id);
+
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -201,12 +216,21 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
 CREATE TABLE IF NOT EXISTS documents (
   id TEXT PRIMARY KEY,
   tracking_number TEXT NOT NULL UNIQUE,
+  folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
+  origin_office_id TEXT,
+  archived_at TIMESTAMPTZ,
   data_json JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS origin_office_id TEXT;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_documents_tracking ON documents (tracking_number);
 CREATE INDEX IF NOT EXISTS idx_documents_created_at ON documents (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_documents_folder_id ON documents (folder_id);
+CREATE INDEX IF NOT EXISTS idx_documents_origin_office_id ON documents (origin_office_id);
+CREATE INDEX IF NOT EXISTS idx_documents_archived_at ON documents (archived_at DESC);
 
 CREATE TABLE IF NOT EXISTS finished_reviews (
   id TEXT PRIMARY KEY,
@@ -615,27 +639,191 @@ async function countAllUsers() {
   const res = await pool.query("SELECT COUNT(*)::text AS cnt FROM users");
   return Number(res.rows[0]?.cnt ?? 0);
 }
+var VALID_FOLDER_COLORS = /* @__PURE__ */ new Set([
+  "blue",
+  "green",
+  "orange",
+  "purple",
+  "red",
+  "teal",
+  "amber",
+  "slate"
+]);
+function sanitizeFolderColor(color) {
+  const c = (color || "blue").trim().toLowerCase();
+  return VALID_FOLDER_COLORS.has(c) ? c : "blue";
+}
+function mapFolderRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    labelColor: sanitizeFolderColor(row.label_color),
+    createdAt: toIso(row.created_at)
+  };
+}
+async function getAllFolders() {
+  const res = await pool.query("SELECT * FROM folders ORDER BY name ASC");
+  return res.rows.map(mapFolderRow);
+}
+async function getFolderById(id) {
+  const res = await pool.query("SELECT * FROM folders WHERE id = $1 LIMIT 1", [id]);
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+async function getFolderByName(name) {
+  const res = await pool.query(
+    "SELECT * FROM folders WHERE LOWER(name) = LOWER($1) LIMIT 1",
+    [name.trim()]
+  );
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+async function createFolder(params) {
+  const cleanName = params.name.trim();
+  const color = sanitizeFolderColor(params.labelColor);
+  const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 20);
+  const id = `fld-${slug || "cat"}-${crypto.randomBytes(3).toString("hex")}`;
+  const res = await pool.query(
+    `INSERT INTO folders (id, name, label_color)
+     VALUES ($1, $2, $3)
+     RETURNING *`,
+    [id, cleanName, color]
+  );
+  return mapFolderRow(res.rows[0]);
+}
+async function updateFolderInDb(id, params) {
+  const cleanName = params.name.trim();
+  const color = sanitizeFolderColor(params.labelColor);
+  const res = await pool.query(
+    `UPDATE folders SET name = $2, label_color = $3 WHERE id = $1 RETURNING *`,
+    [id, cleanName, color]
+  );
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+async function countDocumentTypesInFolder(folderId) {
+  const res = await pool.query(
+    "SELECT COUNT(*)::text AS cnt FROM document_types WHERE folder_id = $1",
+    [folderId]
+  );
+  return Number(res.rows[0]?.cnt ?? 0);
+}
+async function deleteFolder(id) {
+  const res = await pool.query("DELETE FROM folders WHERE id = $1 RETURNING *", [id]);
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+function mapDocumentTypeRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    folderId: row.folder_id,
+    folderName: row.folder_name,
+    folderColor: sanitizeFolderColor(row.folder_color),
+    createdAt: toIso(row.created_at)
+  };
+}
+async function getAllDocumentTypes() {
+  const res = await pool.query(
+    `SELECT dt.id, dt.name, dt.folder_id, f.name AS folder_name, f.label_color AS folder_color, dt.created_at
+     FROM document_types dt
+     JOIN folders f ON f.id = dt.folder_id
+     ORDER BY f.name ASC, dt.name ASC`
+  );
+  return res.rows.map(mapDocumentTypeRow);
+}
+async function getDocumentTypeById(id) {
+  const res = await pool.query(
+    `SELECT dt.id, dt.name, dt.folder_id, f.name AS folder_name, f.label_color AS folder_color, dt.created_at
+     FROM document_types dt
+     JOIN folders f ON f.id = dt.folder_id
+     WHERE dt.id = $1 LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ? mapDocumentTypeRow(res.rows[0]) : null;
+}
+async function getDocumentTypeByName(name) {
+  const res = await pool.query(
+    `SELECT dt.id, dt.name, dt.folder_id, f.name AS folder_name, f.label_color AS folder_color, dt.created_at
+     FROM document_types dt
+     JOIN folders f ON f.id = dt.folder_id
+     WHERE LOWER(dt.name) = LOWER($1) LIMIT 1`,
+    [name.trim()]
+  );
+  return res.rows[0] ? mapDocumentTypeRow(res.rows[0]) : null;
+}
+async function createDocumentType(params) {
+  const cleanName = params.name.trim();
+  const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 20);
+  const id = `dtype-${slug || "type"}-${crypto.randomBytes(3).toString("hex")}`;
+  await pool.query(
+    `INSERT INTO document_types (id, name, folder_id)
+     VALUES ($1, $2, $3)`,
+    [id, cleanName, params.folderId]
+  );
+  const created = await getDocumentTypeById(id);
+  return created;
+}
+async function updateDocumentTypeInDb(id, params) {
+  const res = await pool.query(
+    "UPDATE document_types SET name = $2, folder_id = $3 WHERE id = $1 RETURNING id",
+    [id, params.name.trim(), params.folderId]
+  );
+  if (!res.rows[0]) return null;
+  return getDocumentTypeById(id);
+}
+async function deleteDocumentType(id) {
+  const existing = await getDocumentTypeById(id);
+  if (!existing) return null;
+  await pool.query("DELETE FROM document_types WHERE id = $1", [id]);
+  return existing;
+}
+function hydrateDocumentRow(r) {
+  const doc = { ...r.data_json };
+  if (r.folder_id) doc.folderId = r.folder_id;
+  if (r.origin_office_id) doc.originatingOfficeId = r.origin_office_id;
+  if (r.archived_at) doc.archivedAt = toIso(r.archived_at);
+  if (r.live_folder_name) doc.folderName = r.live_folder_name;
+  if (r.live_folder_color) doc.folderColor = sanitizeFolderColor(r.live_folder_color);
+  return doc;
+}
 async function getAllDocuments() {
   const res = await pool.query(
-    "SELECT data_json FROM documents ORDER BY created_at DESC"
+    `SELECT d.data_json, d.folder_id, d.origin_office_id, d.archived_at,
+            f.name AS live_folder_name, f.label_color AS live_folder_color
+     FROM documents d
+     LEFT JOIN folders f ON f.id = d.folder_id
+     ORDER BY d.created_at DESC`
   );
-  return res.rows.map((r) => r.data_json);
+  return res.rows.map(hydrateDocumentRow);
 }
 async function getDocumentById(id) {
   const res = await pool.query(
-    "SELECT data_json FROM documents WHERE id = $1 LIMIT 1",
+    `SELECT d.data_json, d.folder_id, d.origin_office_id, d.archived_at,
+            f.name AS live_folder_name, f.label_color AS live_folder_color
+     FROM documents d
+     LEFT JOIN folders f ON f.id = d.folder_id
+     WHERE d.id = $1 LIMIT 1`,
     [id]
   );
-  return res.rows[0]?.data_json ?? null;
+  return res.rows[0] ? hydrateDocumentRow(res.rows[0]) : null;
 }
 async function saveDocument(doc) {
   await pool.query(
-    `INSERT INTO documents (id, tracking_number, data_json, created_at, updated_at)
-     VALUES ($1, $2, $3::jsonb, $4, $5)
+    `INSERT INTO documents (id, tracking_number, folder_id, origin_office_id, archived_at, data_json, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
      ON CONFLICT (id) DO UPDATE SET
+       folder_id = EXCLUDED.folder_id,
+       origin_office_id = EXCLUDED.origin_office_id,
+       archived_at = EXCLUDED.archived_at,
        data_json = EXCLUDED.data_json,
        updated_at = EXCLUDED.updated_at`,
-    [doc.id, doc.trackingNumber, JSON.stringify(doc), doc.submittedAt, doc.updatedAt]
+    [
+      doc.id,
+      doc.trackingNumber,
+      doc.folderId ?? null,
+      doc.originatingOfficeId ?? null,
+      doc.archivedAt ?? null,
+      JSON.stringify(doc),
+      doc.submittedAt,
+      doc.updatedAt
+    ]
   );
 }
 async function deleteDocumentFromDb(id) {
@@ -810,18 +998,25 @@ function requireAdmin(req, res, next) {
     next();
   });
 }
+function isDocumentArchived(doc) {
+  return Boolean(doc.archivedAt || doc.status === "Completed");
+}
 async function buildBootstrapPayload() {
-  const [users, documents, finishedReviews, settings, auditLogs] = await Promise.all([
+  const [users, documents, finishedReviews, settings, auditLogs, folders, documentTypes] = await Promise.all([
     getAllUsers(),
     getAllDocuments(),
     getAllFinishedReviews(),
     getSystemSettings(),
-    getAllAuditLogs()
+    getAllAuditLogs(),
+    getAllFolders(),
+    getAllDocumentTypes()
   ]);
   const offices = await getAllOfficesWithMetrics(documents);
   return {
     users,
     offices,
+    folders,
+    documentTypes,
     templates: settings.templates,
     documents,
     finishedReviews,
@@ -1289,7 +1484,20 @@ app.post(
       const actor = req.user;
       const body = req.body;
       const title = (body.title || "").trim();
-      const documentType = body.documentType || "Travel Authority";
+      const requestedDocTypeId = (body.documentTypeId || "").trim();
+      let documentType = (body.documentType || "").trim() || "General Document";
+      let resolvedDocTypeId;
+      let resolvedFolderId;
+      let resolvedFolderName;
+      let resolvedFolderColor;
+      const linkedDocType = requestedDocTypeId ? await getDocumentTypeById(requestedDocTypeId) : await getDocumentTypeByName(documentType);
+      if (linkedDocType) {
+        resolvedDocTypeId = linkedDocType.id;
+        documentType = linkedDocType.name;
+        resolvedFolderId = linkedDocType.folderId;
+        resolvedFolderName = linkedDocType.folderName;
+        resolvedFolderColor = linkedDocType.folderColor;
+      }
       const requiredAction = body.requiredAction || "For Approval & Signature";
       const originatingOfficeId = body.originatingOfficeId || actor.officeId;
       const priority = body.priority || "Standard";
@@ -1353,7 +1561,11 @@ app.post(
         id: `doc-${Date.now()}`,
         trackingNumber,
         title,
+        documentTypeId: resolvedDocTypeId,
         documentType,
+        folderId: resolvedFolderId,
+        folderName: resolvedFolderName,
+        folderColor: resolvedFolderColor,
         requiredAction,
         originatingOfficeId: origOffice.id,
         originatingOfficeName: origOffice.name,
@@ -1361,6 +1573,7 @@ app.post(
         submittedByName: actor.name,
         submittedAt: nowIso,
         updatedAt: nowIso,
+        archivedAt: void 0,
         status: "Awaiting Receipt",
         priority: isConfidential ? "Confidential" : priority,
         isConfidential,
@@ -1437,6 +1650,10 @@ app.post(
     const target = await getDocumentById(String(req.params.id));
     if (!target) {
       res.status(404).json({ error: "Target document not found." });
+      return;
+    }
+    if (isDocumentArchived(target)) {
+      res.status(403).json({ error: "Archived documents are read-only and cannot be modified." });
       return;
     }
     const uploadedFile = req.file;
@@ -1564,6 +1781,10 @@ app.post("/api/documents/:id/acknowledge", requireAuth, async (req, res) => {
     res.status(404).json({ error: "Document not found." });
     return;
   }
+  if (isDocumentArchived(target)) {
+    res.status(403).json({ error: "Archived documents are read-only and cannot be modified." });
+    return;
+  }
   if (target.status !== "Awaiting Receipt") {
     res.json({ document: target, state: await buildBootstrapPayload() });
     return;
@@ -1609,6 +1830,10 @@ app.patch("/api/documents/:id/draft", requireAuth, async (req, res) => {
     res.status(404).json({ error: "Document not found." });
     return;
   }
+  if (isDocumentArchived(target)) {
+    res.status(403).json({ error: "Archived documents are read-only and cannot be edited." });
+    return;
+  }
   const updatedDoc = {
     ...target,
     currentStepRemarksDraft: String(req.body.remarks ?? "")
@@ -1621,6 +1846,10 @@ app.post("/api/documents/:id/approve", requireAuth, async (req, res) => {
   const target = await getDocumentById(String(req.params.id));
   if (!target) {
     res.status(404).json({ error: "Document not found." });
+    return;
+  }
+  if (isDocumentArchived(target)) {
+    res.status(403).json({ error: "Archived documents are read-only and cannot be modified." });
     return;
   }
   const remarks = String(req.body.remarks ?? "").trim() || "Reviewed and approved.";
@@ -1668,6 +1897,10 @@ app.post("/api/documents/:id/return", requireAuth, async (req, res) => {
     res.status(404).json({ error: "Document not found." });
     return;
   }
+  if (isDocumentArchived(target)) {
+    res.status(403).json({ error: "Archived documents are read-only and cannot be returned." });
+    return;
+  }
   const remarks = String(req.body.remarks ?? "").trim();
   if (remarks.length < 8) {
     res.status(400).json({ error: "Return remarks must be at least 8 characters." });
@@ -1687,6 +1920,7 @@ app.post("/api/documents/:id/return", requireAuth, async (req, res) => {
   const updatedDoc = {
     ...target,
     status: "Returned",
+    archivedAt: void 0,
     updatedAt: nowIso,
     approvalPath: updatedPath,
     currentOfficeEnteredAt: nowIso,
@@ -1750,6 +1984,10 @@ app.post("/api/documents/:id/export-signing-copy", requireAuth, async (req, res)
     res.status(404).json({ error: "Document not found." });
     return;
   }
+  if (isDocumentArchived(target)) {
+    res.status(403).json({ error: "Archived documents are read-only and cannot be modified." });
+    return;
+  }
   const updatedDoc = {
     ...target,
     currentStepSigningCopyExported: true
@@ -1779,6 +2017,10 @@ app.post(
     const target = await getDocumentById(String(req.params.id));
     if (!target) {
       res.status(404).json({ error: "Document not found." });
+      return;
+    }
+    if (isDocumentArchived(target)) {
+      res.status(403).json({ error: "Archived documents are read-only and cannot be modified." });
       return;
     }
     const uploadedFile = req.file;
@@ -1820,6 +2062,10 @@ app.post("/api/documents/:id/release", requireAuth, async (req, res) => {
   const target = await getDocumentById(String(req.params.id));
   if (!target) {
     res.status(404).json({ error: "Document not found." });
+    return;
+  }
+  if (isDocumentArchived(target)) {
+    res.status(403).json({ error: "Archived documents are read-only and already completed." });
     return;
   }
   if (!target.currentStepApprovedDraft || !target.currentStepSignedFileName) {
@@ -1865,14 +2111,16 @@ app.post("/api/documents/:id/release", requireAuth, async (req, res) => {
     }
     return step;
   });
+  const archivePathLabel = target.folderName ? `Archive \u2192 ${target.folderName} \u2192 ${target.documentType}` : `Archive \u2192 ${target.documentType}`;
   const updatedDoc = {
     ...target,
     status: hasNext ? "Awaiting Receipt" : "Completed",
+    archivedAt: hasNext ? void 0 : nowIso,
     updatedAt: nowIso,
     approvalPath: updatedPath,
     currentStepIndex: hasNext ? curIdx + 1 : curIdx,
     currentOfficeEnteredAt: nowIso,
-    currentHolderName: hasNext ? `${nextStep.officeName} (Awaiting Receipt)` : "Completed & Archived (Returned to Originator)",
+    currentHolderName: hasNext ? `${nextStep.officeName} (Awaiting Receipt)` : `Archived (${target.folderName || "General Archive"})`,
     finalSignedFileName: hasNext ? target.finalSignedFileName : signedName,
     finalSignedFileSize: hasNext ? target.finalSignedFileSize : signedSize,
     finalSignedStoredName: hasNext ? target.finalSignedStoredName : signedStoredName,
@@ -1927,11 +2175,12 @@ app.post("/api/documents/:id/release", requireAuth, async (req, res) => {
     officeName: actor.officeName,
     action: "RELEASE",
     affectedRecord: target.trackingNumber,
-    summary: hasNext ? `Released ${target.trackingNumber} to ${nextStep.officeName}` : `Completed final approval and published signed file for ${target.trackingNumber}`,
+    summary: hasNext ? `Released ${target.trackingNumber} to ${nextStep.officeName}` : `Final approval completed \u2014 auto-archived ${target.trackingNumber} in ${archivePathLabel}`,
     details: {
       signedFile: signedName,
-      destinationOffice,
+      destinationOffice: hasNext ? destinationOffice : archivePathLabel,
       completedWorkflow: !hasNext,
+      archivedAt: hasNext ? "Not archived yet" : nowIso,
       durationInOfficeHours: hoursSpent
     }
   });
@@ -1954,6 +2203,10 @@ app.post(
       const target = await getDocumentById(docId);
       if (!target) {
         res.status(404).json({ error: "Document not found." });
+        return;
+      }
+      if (isDocumentArchived(target)) {
+        res.status(403).json({ error: "Archived documents are read-only and cannot be edited." });
         return;
       }
       if (target.status !== "Returned") {
@@ -2558,6 +2811,223 @@ app.delete("/api/admin/templates/:id", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("Delete template error:", err);
     res.status(500).json({ error: "Failed to delete approval path template." });
+  }
+});
+app.post("/api/admin/folders", requireAdmin, async (req, res) => {
+  try {
+    const actor = req.user;
+    const { name, labelColor } = req.body;
+    if (!name?.trim()) {
+      res.status(400).json({ error: "Folder name is required." });
+      return;
+    }
+    if (await getFolderByName(name)) {
+      res.status(409).json({ error: `A folder named "${name.trim()}" already exists.` });
+      return;
+    }
+    const folder = await createFolder({
+      name: name.trim(),
+      labelColor: labelColor || "blue"
+    });
+    await appendAuditLog({
+      userId: actor.id,
+      userName: actor.name,
+      role: actor.role,
+      officeName: actor.officeName,
+      action: "SETTINGS_UPDATE",
+      affectedRecord: `Folder: ${folder.name}`,
+      summary: `Created category folder "${folder.name}" (${folder.labelColor})`,
+      details: { folderId: folder.id, name: folder.name, labelColor: folder.labelColor }
+    });
+    res.status(201).json({ folder, state: await buildBootstrapPayload() });
+  } catch (err) {
+    console.error("Create folder error:", err);
+    res.status(500).json({ error: "Failed to create folder." });
+  }
+});
+app.patch("/api/admin/folders/:id", requireAdmin, async (req, res) => {
+  try {
+    const actor = req.user;
+    const folderId = String(req.params.id);
+    const { name, labelColor } = req.body;
+    if (!name?.trim()) {
+      res.status(400).json({ error: "Folder name is required." });
+      return;
+    }
+    const conflict = await getFolderByName(name);
+    if (conflict && conflict.id !== folderId) {
+      res.status(409).json({ error: `A folder named "${name.trim()}" already exists.` });
+      return;
+    }
+    const updated = await updateFolderInDb(folderId, {
+      name: name.trim(),
+      labelColor: labelColor || "blue"
+    });
+    if (!updated) {
+      res.status(404).json({ error: "Folder not found." });
+      return;
+    }
+    await appendAuditLog({
+      userId: actor.id,
+      userName: actor.name,
+      role: actor.role,
+      officeName: actor.officeName,
+      action: "SETTINGS_UPDATE",
+      affectedRecord: `Folder: ${updated.name}`,
+      summary: `Updated folder "${updated.name}" (${updated.labelColor})`,
+      details: { folderId: updated.id, name: updated.name, labelColor: updated.labelColor }
+    });
+    res.json({ folder: updated, state: await buildBootstrapPayload() });
+  } catch (err) {
+    console.error("Update folder error:", err);
+    res.status(500).json({ error: "Failed to update folder." });
+  }
+});
+app.delete("/api/admin/folders/:id", requireAdmin, async (req, res) => {
+  try {
+    const actor = req.user;
+    const folderId = String(req.params.id);
+    const linkedTypes = await countDocumentTypesInFolder(folderId);
+    if (linkedTypes > 0) {
+      res.status(400).json({
+        error: `Cannot delete this folder while ${linkedTypes} document type(s) are linked to it. Reassign or delete those document types first.`
+      });
+      return;
+    }
+    const deleted = await deleteFolder(folderId);
+    if (!deleted) {
+      res.status(404).json({ error: "Folder not found." });
+      return;
+    }
+    await appendAuditLog({
+      userId: actor.id,
+      userName: actor.name,
+      role: actor.role,
+      officeName: actor.officeName,
+      action: "SETTINGS_UPDATE",
+      affectedRecord: `Folder: ${deleted.name}`,
+      summary: `Deleted category folder "${deleted.name}"`,
+      details: { folderId: deleted.id, name: deleted.name }
+    });
+    res.json({ deleted, state: await buildBootstrapPayload() });
+  } catch (err) {
+    console.error("Delete folder error:", err);
+    res.status(500).json({ error: "Failed to delete folder." });
+  }
+});
+app.post("/api/admin/document-types", requireAdmin, async (req, res) => {
+  try {
+    const actor = req.user;
+    const { name, folderId } = req.body;
+    if (!name?.trim() || !folderId?.trim()) {
+      res.status(400).json({ error: "Document type name and linked folder are required." });
+      return;
+    }
+    const folder = await getFolderById(folderId.trim());
+    if (!folder) {
+      res.status(400).json({ error: "Selected folder does not exist." });
+      return;
+    }
+    if (await getDocumentTypeByName(name)) {
+      res.status(409).json({ error: `Document type "${name.trim()}" already exists.` });
+      return;
+    }
+    const documentType = await createDocumentType({
+      name: name.trim(),
+      folderId: folder.id
+    });
+    await appendAuditLog({
+      userId: actor.id,
+      userName: actor.name,
+      role: actor.role,
+      officeName: actor.officeName,
+      action: "SETTINGS_UPDATE",
+      affectedRecord: `Doc Type: ${documentType.name}`,
+      summary: `Created document type "${documentType.name}" linked to folder "${folder.name}"`,
+      details: {
+        documentTypeId: documentType.id,
+        name: documentType.name,
+        folderId: folder.id,
+        folderName: folder.name
+      }
+    });
+    res.status(201).json({ documentType, state: await buildBootstrapPayload() });
+  } catch (err) {
+    console.error("Create document type error:", err);
+    res.status(500).json({ error: "Failed to create document type." });
+  }
+});
+app.patch("/api/admin/document-types/:id", requireAdmin, async (req, res) => {
+  try {
+    const actor = req.user;
+    const typeId = String(req.params.id);
+    const { name, folderId } = req.body;
+    if (!name?.trim() || !folderId?.trim()) {
+      res.status(400).json({ error: "Document type name and linked folder are required." });
+      return;
+    }
+    const folder = await getFolderById(folderId.trim());
+    if (!folder) {
+      res.status(400).json({ error: "Selected folder does not exist." });
+      return;
+    }
+    const conflict = await getDocumentTypeByName(name);
+    if (conflict && conflict.id !== typeId) {
+      res.status(409).json({ error: `Document type "${name.trim()}" already exists.` });
+      return;
+    }
+    const updated = await updateDocumentTypeInDb(typeId, {
+      name: name.trim(),
+      folderId: folder.id
+    });
+    if (!updated) {
+      res.status(404).json({ error: "Document type not found." });
+      return;
+    }
+    await appendAuditLog({
+      userId: actor.id,
+      userName: actor.name,
+      role: actor.role,
+      officeName: actor.officeName,
+      action: "SETTINGS_UPDATE",
+      affectedRecord: `Doc Type: ${updated.name}`,
+      summary: `Updated document type "${updated.name}" \u2192 folder "${folder.name}"`,
+      details: {
+        documentTypeId: updated.id,
+        name: updated.name,
+        folderId: folder.id,
+        folderName: folder.name
+      }
+    });
+    res.json({ documentType: updated, state: await buildBootstrapPayload() });
+  } catch (err) {
+    console.error("Update document type error:", err);
+    res.status(500).json({ error: "Failed to update document type." });
+  }
+});
+app.delete("/api/admin/document-types/:id", requireAdmin, async (req, res) => {
+  try {
+    const actor = req.user;
+    const typeId = String(req.params.id);
+    const deleted = await deleteDocumentType(typeId);
+    if (!deleted) {
+      res.status(404).json({ error: "Document type not found." });
+      return;
+    }
+    await appendAuditLog({
+      userId: actor.id,
+      userName: actor.name,
+      role: actor.role,
+      officeName: actor.officeName,
+      action: "SETTINGS_UPDATE",
+      affectedRecord: `Doc Type: ${deleted.name}`,
+      summary: `Deleted document type "${deleted.name}"`,
+      details: { documentTypeId: deleted.id, name: deleted.name, folderName: deleted.folderName }
+    });
+    res.json({ deleted, state: await buildBootstrapPayload() });
+  } catch (err) {
+    console.error("Delete document type error:", err);
+    res.status(500).json({ error: "Failed to delete document type." });
   }
 });
 if (!process.env.VERCEL) {

@@ -10,9 +10,12 @@ import type {
   ApprovalPathTemplate,
   AuditLogEntry,
   DocumentRecord,
+  DocumentTypeItem,
   DuplicateMetrics,
   DuplicateRuleSettings,
   FinishedReviewRecord,
+  FolderColor,
+  FolderInfo,
   NotificationRuleSettings,
   OfficeInfo,
   UserAccount,
@@ -46,6 +49,21 @@ CREATE TABLE IF NOT EXISTS offices (
 );
 CREATE INDEX IF NOT EXISTS idx_offices_code ON offices (UPPER(code));
 
+CREATE TABLE IF NOT EXISTS folders (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  label_color TEXT NOT NULL DEFAULT 'blue',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS document_types (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_document_types_folder ON document_types (folder_id);
+
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -68,12 +86,21 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
 CREATE TABLE IF NOT EXISTS documents (
   id TEXT PRIMARY KEY,
   tracking_number TEXT NOT NULL UNIQUE,
+  folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
+  origin_office_id TEXT,
+  archived_at TIMESTAMPTZ,
   data_json JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS origin_office_id TEXT;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_documents_tracking ON documents (tracking_number);
 CREATE INDEX IF NOT EXISTS idx_documents_created_at ON documents (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_documents_folder_id ON documents (folder_id);
+CREATE INDEX IF NOT EXISTS idx_documents_origin_office_id ON documents (origin_office_id);
+CREATE INDEX IF NOT EXISTS idx_documents_archived_at ON documents (archived_at DESC);
 
 CREATE TABLE IF NOT EXISTS finished_reviews (
   id TEXT PRIMARY KEY,
@@ -659,31 +686,262 @@ export async function countAllUsers(): Promise<number> {
   return Number(res.rows[0]?.cnt ?? 0);
 }
 
+// ---------- FOLDERS & DOCUMENT TYPES ----------
+
+const VALID_FOLDER_COLORS = new Set<FolderColor>([
+  'blue',
+  'green',
+  'orange',
+  'purple',
+  'red',
+  'teal',
+  'amber',
+  'slate',
+]);
+
+export function sanitizeFolderColor(color?: string): FolderColor {
+  const c = (color || 'blue').trim().toLowerCase() as FolderColor;
+  return VALID_FOLDER_COLORS.has(c) ? c : 'blue';
+}
+
+interface FolderRow {
+  id: string;
+  name: string;
+  label_color: string;
+  created_at: Date | string;
+}
+
+function mapFolderRow(row: FolderRow): FolderInfo {
+  return {
+    id: row.id,
+    name: row.name,
+    labelColor: sanitizeFolderColor(row.label_color),
+    createdAt: toIso(row.created_at),
+  };
+}
+
+export async function getAllFolders(): Promise<FolderInfo[]> {
+  const res = await pool.query<FolderRow>('SELECT * FROM folders ORDER BY name ASC');
+  return res.rows.map(mapFolderRow);
+}
+
+export async function getFolderById(id: string): Promise<FolderInfo | null> {
+  const res = await pool.query<FolderRow>('SELECT * FROM folders WHERE id = $1 LIMIT 1', [id]);
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+
+export async function getFolderByName(name: string): Promise<FolderInfo | null> {
+  const res = await pool.query<FolderRow>(
+    'SELECT * FROM folders WHERE LOWER(name) = LOWER($1) LIMIT 1',
+    [name.trim()]
+  );
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+
+export async function createFolder(params: {
+  name: string;
+  labelColor: string;
+}): Promise<FolderInfo> {
+  const cleanName = params.name.trim();
+  const color = sanitizeFolderColor(params.labelColor);
+  const slug = cleanName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 20);
+  const id = `fld-${slug || 'cat'}-${crypto.randomBytes(3).toString('hex')}`;
+
+  const res = await pool.query<FolderRow>(
+    `INSERT INTO folders (id, name, label_color)
+     VALUES ($1, $2, $3)
+     RETURNING *`,
+    [id, cleanName, color]
+  );
+  return mapFolderRow(res.rows[0]);
+}
+
+export async function updateFolderInDb(
+  id: string,
+  params: { name: string; labelColor: string }
+): Promise<FolderInfo | null> {
+  const cleanName = params.name.trim();
+  const color = sanitizeFolderColor(params.labelColor);
+  const res = await pool.query<FolderRow>(
+    `UPDATE folders SET name = $2, label_color = $3 WHERE id = $1 RETURNING *`,
+    [id, cleanName, color]
+  );
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+
+export async function countDocumentTypesInFolder(folderId: string): Promise<number> {
+  const res = await pool.query<{ cnt: string }>(
+    'SELECT COUNT(*)::text AS cnt FROM document_types WHERE folder_id = $1',
+    [folderId]
+  );
+  return Number(res.rows[0]?.cnt ?? 0);
+}
+
+export async function deleteFolder(id: string): Promise<FolderInfo | null> {
+  const res = await pool.query<FolderRow>('DELETE FROM folders WHERE id = $1 RETURNING *', [id]);
+  return res.rows[0] ? mapFolderRow(res.rows[0]) : null;
+}
+
+interface DocumentTypeRow {
+  id: string;
+  name: string;
+  folder_id: string;
+  folder_name: string;
+  folder_color: string;
+  created_at: Date | string;
+}
+
+function mapDocumentTypeRow(row: DocumentTypeRow): DocumentTypeItem {
+  return {
+    id: row.id,
+    name: row.name,
+    folderId: row.folder_id,
+    folderName: row.folder_name,
+    folderColor: sanitizeFolderColor(row.folder_color),
+    createdAt: toIso(row.created_at),
+  };
+}
+
+export async function getAllDocumentTypes(): Promise<DocumentTypeItem[]> {
+  const res = await pool.query<DocumentTypeRow>(
+    `SELECT dt.id, dt.name, dt.folder_id, f.name AS folder_name, f.label_color AS folder_color, dt.created_at
+     FROM document_types dt
+     JOIN folders f ON f.id = dt.folder_id
+     ORDER BY f.name ASC, dt.name ASC`
+  );
+  return res.rows.map(mapDocumentTypeRow);
+}
+
+export async function getDocumentTypeById(id: string): Promise<DocumentTypeItem | null> {
+  const res = await pool.query<DocumentTypeRow>(
+    `SELECT dt.id, dt.name, dt.folder_id, f.name AS folder_name, f.label_color AS folder_color, dt.created_at
+     FROM document_types dt
+     JOIN folders f ON f.id = dt.folder_id
+     WHERE dt.id = $1 LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ? mapDocumentTypeRow(res.rows[0]) : null;
+}
+
+export async function getDocumentTypeByName(name: string): Promise<DocumentTypeItem | null> {
+  const res = await pool.query<DocumentTypeRow>(
+    `SELECT dt.id, dt.name, dt.folder_id, f.name AS folder_name, f.label_color AS folder_color, dt.created_at
+     FROM document_types dt
+     JOIN folders f ON f.id = dt.folder_id
+     WHERE LOWER(dt.name) = LOWER($1) LIMIT 1`,
+    [name.trim()]
+  );
+  return res.rows[0] ? mapDocumentTypeRow(res.rows[0]) : null;
+}
+
+export async function createDocumentType(params: {
+  name: string;
+  folderId: string;
+}): Promise<DocumentTypeItem> {
+  const cleanName = params.name.trim();
+  const slug = cleanName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 20);
+  const id = `dtype-${slug || 'type'}-${crypto.randomBytes(3).toString('hex')}`;
+
+  await pool.query(
+    `INSERT INTO document_types (id, name, folder_id)
+     VALUES ($1, $2, $3)`,
+    [id, cleanName, params.folderId]
+  );
+  const created = await getDocumentTypeById(id);
+  return created!;
+}
+
+export async function updateDocumentTypeInDb(
+  id: string,
+  params: { name: string; folderId: string }
+): Promise<DocumentTypeItem | null> {
+  const res = await pool.query(
+    'UPDATE document_types SET name = $2, folder_id = $3 WHERE id = $1 RETURNING id',
+    [id, params.name.trim(), params.folderId]
+  );
+  if (!res.rows[0]) return null;
+  return getDocumentTypeById(id);
+}
+
+export async function deleteDocumentType(id: string): Promise<DocumentTypeItem | null> {
+  const existing = await getDocumentTypeById(id);
+  if (!existing) return null;
+  await pool.query('DELETE FROM document_types WHERE id = $1', [id]);
+  return existing;
+}
+
 // ---------- DOCUMENTS ----------
 
+interface DocumentDbRow {
+  data_json: DocumentRecord;
+  folder_id: string | null;
+  origin_office_id: string | null;
+  archived_at: Date | string | null;
+  live_folder_name: string | null;
+  live_folder_color: string | null;
+}
+
+function hydrateDocumentRow(r: DocumentDbRow): DocumentRecord {
+  const doc = { ...r.data_json };
+  if (r.folder_id) doc.folderId = r.folder_id;
+  if (r.origin_office_id) doc.originatingOfficeId = r.origin_office_id;
+  if (r.archived_at) doc.archivedAt = toIso(r.archived_at);
+  if (r.live_folder_name) doc.folderName = r.live_folder_name;
+  if (r.live_folder_color) doc.folderColor = sanitizeFolderColor(r.live_folder_color);
+  return doc;
+}
+
 export async function getAllDocuments(): Promise<DocumentRecord[]> {
-  const res = await pool.query<{ data_json: DocumentRecord }>(
-    'SELECT data_json FROM documents ORDER BY created_at DESC'
+  const res = await pool.query<DocumentDbRow>(
+    `SELECT d.data_json, d.folder_id, d.origin_office_id, d.archived_at,
+            f.name AS live_folder_name, f.label_color AS live_folder_color
+     FROM documents d
+     LEFT JOIN folders f ON f.id = d.folder_id
+     ORDER BY d.created_at DESC`
   );
-  return res.rows.map((r) => r.data_json);
+  return res.rows.map(hydrateDocumentRow);
 }
 
 export async function getDocumentById(id: string): Promise<DocumentRecord | null> {
-  const res = await pool.query<{ data_json: DocumentRecord }>(
-    'SELECT data_json FROM documents WHERE id = $1 LIMIT 1',
+  const res = await pool.query<DocumentDbRow>(
+    `SELECT d.data_json, d.folder_id, d.origin_office_id, d.archived_at,
+            f.name AS live_folder_name, f.label_color AS live_folder_color
+     FROM documents d
+     LEFT JOIN folders f ON f.id = d.folder_id
+     WHERE d.id = $1 LIMIT 1`,
     [id]
   );
-  return res.rows[0]?.data_json ?? null;
+  return res.rows[0] ? hydrateDocumentRow(res.rows[0]) : null;
 }
 
 export async function saveDocument(doc: DocumentRecord): Promise<void> {
   await pool.query(
-    `INSERT INTO documents (id, tracking_number, data_json, created_at, updated_at)
-     VALUES ($1, $2, $3::jsonb, $4, $5)
+    `INSERT INTO documents (id, tracking_number, folder_id, origin_office_id, archived_at, data_json, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
      ON CONFLICT (id) DO UPDATE SET
+       folder_id = EXCLUDED.folder_id,
+       origin_office_id = EXCLUDED.origin_office_id,
+       archived_at = EXCLUDED.archived_at,
        data_json = EXCLUDED.data_json,
        updated_at = EXCLUDED.updated_at`,
-    [doc.id, doc.trackingNumber, JSON.stringify(doc), doc.submittedAt, doc.updatedAt]
+    [
+      doc.id,
+      doc.trackingNumber,
+      doc.folderId ?? null,
+      doc.originatingOfficeId ?? null,
+      doc.archivedAt ?? null,
+      JSON.stringify(doc),
+      doc.submittedAt,
+      doc.updatedAt,
+    ]
   );
 }
 

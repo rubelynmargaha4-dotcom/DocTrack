@@ -10,6 +10,7 @@ import {
   FilePlus2,
   FileSearch,
   FileText,
+  Folder,
   GitBranch,
   Inbox,
   Info,
@@ -83,6 +84,20 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     (r) => r.officeId === currentUser.officeId
   ).length;
 
+  const archivedCount = documents.filter((d) => {
+    if (d.status !== 'Completed' && !d.archivedAt) return false;
+    if (d.status === 'Returned') return false;
+    if (currentUser.role === 'admin') return true;
+    if (currentUser.role === 'approver') {
+      return (
+        d.approvalPath.some((st) => st.officeId === currentUser.officeId) ||
+        d.originatingOfficeId === currentUser.officeId ||
+        d.submittedByUserId === currentUser.id
+      );
+    }
+    return d.submittedByUserId === currentUser.id || d.originatingOfficeId === currentUser.officeId;
+  }).length;
+
   const navItems: NavItem[] =
     currentUser.role === 'regular'
       ? [
@@ -101,6 +116,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             label: 'Track Document',
             icon: <FileSearch className="h-4 w-4" />,
           },
+          {
+            id: 'document-archive',
+            label: 'Document Archive',
+            icon: <Archive className="h-4 w-4" />,
+            badge: archivedCount,
+          },
         ]
       : currentUser.role === 'approver'
         ? [
@@ -118,8 +139,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             {
               id: 'approver-archive',
               label: 'Finished Reviewed',
-              icon: <Archive className="h-4 w-4" />,
+              icon: <ClipboardList className="h-4 w-4" />,
               badge: officeFinishedCount,
+            },
+            {
+              id: 'document-archive',
+              label: 'Document Archive',
+              icon: <Archive className="h-4 w-4" />,
+              badge: archivedCount,
             },
             {
               id: 'approver-register',
@@ -143,6 +170,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               label: 'Document Registry',
               icon: <FileText className="h-4 w-4" />,
               badge: documents.length,
+            },
+            {
+              id: 'document-archive',
+              label: 'Document Archive',
+              icon: <Archive className="h-4 w-4" />,
+              badge: archivedCount,
+            },
+            {
+              id: 'admin-folders',
+              label: 'Folders & Doc Types',
+              icon: <Folder className="h-4 w-4" />,
             },
             {
               id: 'admin-users',

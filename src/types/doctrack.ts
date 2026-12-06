@@ -40,6 +40,32 @@ export interface UserAccount {
   avatarInitials: string;
 }
 
+export type FolderColor =
+  | 'blue'
+  | 'green'
+  | 'orange'
+  | 'purple'
+  | 'red'
+  | 'teal'
+  | 'amber'
+  | 'slate';
+
+export interface FolderInfo {
+  id: string;
+  name: string;
+  labelColor: FolderColor;
+  createdAt?: string;
+}
+
+export interface DocumentTypeItem {
+  id: string;
+  name: string;
+  folderId: string;
+  folderName: string;
+  folderColor: FolderColor;
+  createdAt?: string;
+}
+
 export interface OfficeInfo {
   id: string;
   code: string;
@@ -107,7 +133,11 @@ export interface DocumentRecord {
   id: string;
   trackingNumber: string;
   title: string;
+  documentTypeId?: string;
   documentType: string;
+  folderId?: string;
+  folderName?: string;
+  folderColor?: FolderColor;
   requiredAction: string;
   originatingOfficeId: string;
   originatingOfficeName: string;
@@ -115,6 +145,7 @@ export interface DocumentRecord {
   submittedByName: string;
   submittedAt: string;
   updatedAt: string;
+  archivedAt?: string;
   status: DocumentStatus;
   priority: DocumentPriority;
   isConfidential: boolean;
@@ -218,6 +249,7 @@ export type NavSection =
   | 'regular-dashboard'
   | 'submit-document'
   | 'track-document'
+  | 'document-archive'
   // Approver
   | 'approver-dashboard'
   | 'approver-inbox'
@@ -227,6 +259,7 @@ export type NavSection =
   // Admin
   | 'admin-analytics'
   | 'admin-documents'
+  | 'admin-folders'
   | 'admin-users'
   | 'admin-offices'
   | 'admin-duplicate-rules'

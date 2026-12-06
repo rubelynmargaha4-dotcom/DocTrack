@@ -10,11 +10,14 @@ import type {
   AuditLogEntry,
   DocumentPriority,
   DocumentRecord,
+  DocumentTypeItem,
   DuplicateLayer,
   DuplicateMatchResult,
   DuplicateMetrics,
   DuplicateRuleSettings,
   FinishedReviewRecord,
+  FolderColor,
+  FolderInfo,
   NavSection,
   NotificationRuleSettings,
   OfficeInfo,
@@ -30,6 +33,7 @@ import {
 
 export interface SubmitDocumentPayload {
   title: string;
+  documentTypeId?: string;
   documentType: string;
   requiredAction: string;
   originatingOfficeId: string;
@@ -60,6 +64,8 @@ interface DocTrackContextValue {
 
   users: UserAccount[];
   offices: OfficeInfo[];
+  folders: FolderInfo[];
+  documentTypes: DocumentTypeItem[];
   templates: ApprovalPathTemplate[];
   documents: DocumentRecord[];
   finishedReviews: FinishedReviewRecord[];
@@ -227,6 +233,18 @@ interface DocTrackContextValue {
   updateNotificationRules: (
     next: Omit<NotificationRuleSettings, 'updatedAt' | 'updatedBy'>
   ) => Promise<void>;
+  createFolder: (payload: { name: string; labelColor: FolderColor }) => Promise<void>;
+  updateFolder: (
+    folderId: string,
+    payload: { name: string; labelColor: FolderColor }
+  ) => Promise<void>;
+  deleteFolder: (folderId: string) => Promise<void>;
+  createDocumentType: (payload: { name: string; folderId: string }) => Promise<void>;
+  updateDocumentType: (
+    typeId: string,
+    payload: { name: string; folderId: string }
+  ) => Promise<void>;
+  deleteDocumentType: (typeId: string) => Promise<void>;
 }
 
 const DocTrackContext = createContext<DocTrackContextValue | null>(null);
@@ -240,6 +258,8 @@ function getDefaultNavForRole(role: UserAccount['role']): NavSection {
 const EMPTY_STATE: BootstrapState = {
   users: [],
   offices: [],
+  folders: [],
+  documentTypes: [],
   templates: [],
   documents: [],
   finishedReviews: [],
@@ -434,6 +454,7 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const submitDocument = async (payload: SubmitDocumentPayload): Promise<DocumentRecord> => {
     const fd = new FormData();
     fd.append('title', payload.title);
+    if (payload.documentTypeId) fd.append('documentTypeId', payload.documentTypeId);
     fd.append('documentType', payload.documentType);
     fd.append('requiredAction', payload.requiredAction);
     fd.append('originatingOfficeId', payload.originatingOfficeId);
@@ -795,6 +816,69 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   };
 
+  const createFolder: DocTrackContextValue['createFolder'] = async (payload) => {
+    const res = await api.createFolder(payload);
+    setState(res.state);
+    pushToast({
+      type: 'success',
+      title: `Folder created: ${res.folder.name}`,
+      description: 'Ready to link document types and auto-archive completed records.',
+    });
+  };
+
+  const updateFolder: DocTrackContextValue['updateFolder'] = async (folderId, payload) => {
+    const res = await api.updateFolder(folderId, payload);
+    setState(res.state);
+    pushToast({
+      type: 'success',
+      title: `Folder updated: ${res.folder.name}`,
+      description: 'Updated folder name and label color across all linked documents.',
+    });
+  };
+
+  const deleteFolder: DocTrackContextValue['deleteFolder'] = async (folderId) => {
+    const res = await api.deleteFolder(folderId);
+    setState(res.state);
+    pushToast({
+      type: 'info',
+      title: 'Folder deleted',
+      description: 'Category folder removed.',
+    });
+  };
+
+  const createDocumentType: DocTrackContextValue['createDocumentType'] = async (payload) => {
+    const res = await api.createDocumentType(payload);
+    setState(res.state);
+    pushToast({
+      type: 'success',
+      title: `Document type added: ${res.documentType.name}`,
+      description: `Automatically linked to folder "${res.documentType.folderName}".`,
+    });
+  };
+
+  const updateDocumentType: DocTrackContextValue['updateDocumentType'] = async (
+    typeId,
+    payload
+  ) => {
+    const res = await api.updateDocumentType(typeId, payload);
+    setState(res.state);
+    pushToast({
+      type: 'success',
+      title: `Document type updated: ${res.documentType.name}`,
+      description: `Linked to folder "${res.documentType.folderName}".`,
+    });
+  };
+
+  const deleteDocumentType: DocTrackContextValue['deleteDocumentType'] = async (typeId) => {
+    const res = await api.deleteDocumentType(typeId);
+    setState(res.state);
+    pushToast({
+      type: 'info',
+      title: 'Document type removed',
+      description: 'Removed from document submission options.',
+    });
+  };
+
   return (
     <DocTrackContext.Provider
       value={{
@@ -811,6 +895,8 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         openInboxForDocument,
         users: state.users,
         offices: state.offices,
+        folders: state.folders,
+        documentTypes: state.documentTypes,
         templates: state.templates,
         documents: state.documents,
         finishedReviews: state.finishedReviews,
@@ -856,6 +942,12 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deleteTemplate,
         updateDuplicateRules,
         updateNotificationRules,
+        createFolder,
+        updateFolder,
+        deleteFolder,
+        createDocumentType,
+        updateDocumentType,
+        deleteDocumentType,
       }}
     >
       {children}

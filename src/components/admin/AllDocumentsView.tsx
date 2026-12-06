@@ -10,7 +10,7 @@ import {
 import { useDocTrack } from '../../context/DocTrackContext';
 import type { DocumentStatus } from '../../types/doctrack';
 import { formatDurationHours, formatShortDate, hoursSince } from '../../utils/fileUtils';
-import { DocumentStatusBadge, PriorityBadge } from '../common/StatusBadge';
+import { DocumentStatusBadge, FolderBadge, PriorityBadge } from '../common/StatusBadge';
 
 export const AllDocumentsView: React.FC = () => {
   const {
@@ -138,6 +138,9 @@ export const AllDocumentsView: React.FC = () => {
                         <span className="font-mono-code font-bold text-chmsu-800">
                           {doc.trackingNumber}
                         </span>
+                        {doc.folderName && (
+                          <FolderBadge name={doc.folderName} color={doc.folderColor} />
+                        )}
                         <PriorityBadge priority={doc.priority} />
                       </div>
                       <div className="mt-0.5 font-semibold text-slate-900">{doc.title}</div>

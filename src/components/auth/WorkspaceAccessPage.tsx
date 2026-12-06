@@ -3,10 +3,8 @@ import {
   AlertCircle,
   ArrowRight,
   Building2,
-  ClipboardCheck,
   Eye,
   EyeOff,
-  FileCheck2,
   KeyRound,
   Loader2,
   Lock,
@@ -557,75 +555,60 @@ export const WorkspaceAccessPage: React.FC = () => {
           </div>
         ) : (
           /* STANDARD INSTITUTIONAL AUTH PORTAL */
-          <div className="grid w-full items-stretch gap-8 lg:grid-cols-12">
+          <div className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl shadow-chmsu-950/5 lg:grid-cols-12">
             {/* LEFT BRANDING PANEL */}
-            <div className="hidden flex-col justify-between rounded-2xl bg-gradient-to-br from-chmsu-950 via-chmsu-900 to-chmsu-800 p-8 text-white shadow-sm lg:col-span-5 lg:flex">
-              <div>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-gold-200 ring-1 ring-white/15">
-                  <Building2 className="h-3.5 w-3.5" />
-                  CHMSU Talisay Campus Portal
-                </div>
-                <h1 className="mt-5 font-display text-3xl font-extrabold leading-tight tracking-tight">
-                  Streamlined Campus Document Routing &amp; Tracking
-                </h1>
-                <p className="mt-3 text-sm leading-relaxed text-chmsu-100/85">
-                  Submit, route, verify, sign, and monitor official university documents across
-                  colleges and administrative offices with real-time accountability.
-                </p>
+            <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-chmsu-950 via-chmsu-900 to-chmsu-800 p-9 text-white lg:col-span-5 lg:flex xl:p-10">
+              {/* Subtle Decorative Accents */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-gold-400/12 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-emerald-400/10 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-28 -right-28 h-72 w-72 rounded-full border border-white/10"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-16 -right-16 h-48 w-48 rounded-full border border-gold-400/15"
+              />
 
-                <div className="mt-8 space-y-4">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-gold-300">
-                      <FileCheck2 className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        Multi-Stage Approval Routing
-                      </div>
-                      <p className="mt-0.5 text-xs text-chmsu-100/80">
-                        Track every office handoff, turnaround duration, and signed release copy in
-                        real time.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-gold-300">
-                      <ClipboardCheck className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        Automated Duplicate Screening
-                      </div>
-                      <p className="mt-0.5 text-xs text-chmsu-100/80">
-                        Detects duplicate file hashes and overlapping filings prior to official
-                        registration.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-gold-300">
-                      <ShieldCheck className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        Role-Based Access &amp; Audit Trail
-                      </div>
-                      <p className="mt-0.5 text-xs text-chmsu-100/80">
-                        Every submission, approval, return, and download is recorded for campus
-                        records compliance.
-                      </p>
-                    </div>
-                  </div>
+              {/* Top Badge */}
+              <div className="relative z-10">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-gold-200 ring-1 ring-white/15 backdrop-blur-xs">
+                  <Building2 className="h-3.5 w-3.5 text-gold-300" />
+                  CHMSU Talisay Campus Portal
                 </div>
               </div>
 
-              <div className="border-t border-white/15 pt-5 text-xs text-chmsu-200/80">
-                Carlos Hilado Memorial State University · Talisay City, Negros Occidental
+              {/* Centered Hero Messaging */}
+              <div className="relative z-10 my-auto py-10">
+                <div className="mb-5 h-1 w-12 rounded-full bg-gold-400/90" />
+                <h1 className="font-display text-3xl font-extrabold leading-[1.18] tracking-tight text-white">
+                  Streamlined Campus Document Routing &amp; Tracking
+                </h1>
+                <p className="mt-4 text-sm leading-relaxed text-chmsu-100/85">
+                  Submit, route, verify, sign, and monitor official university documents across
+                  colleges and administrative offices with real-time accountability.
+                </p>
+              </div>
+
+              {/* Institutional Footer */}
+              <div className="relative z-10 border-t border-white/15 pt-5">
+                <div className="text-xs font-semibold text-white/90">
+                  Carlos Hilado Memorial State University
+                </div>
+                <div className="mt-0.5 text-[11px] text-chmsu-200/75">
+                  Talisay City, Negros Occidental
+                </div>
               </div>
             </div>
 
             {/* RIGHT AUTH FORM CARD */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 lg:col-span-7">
+            <div className="bg-white p-6 sm:p-9 lg:col-span-7 lg:p-10">
               <div className="grid grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-1">
                 <button
                   type="button"

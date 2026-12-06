@@ -11,12 +11,12 @@ import {
   Loader2,
   Lock,
   Mail,
-  Plus,
   ShieldCheck,
   User,
   UserPlus,
   X,
 } from 'lucide-react';
+import { OFFICE_GROUPS } from '../../constants/options';
 import { useDocTrack } from '../../context/DocTrackContext';
 import type { UserRole } from '../../types/doctrack';
 import { ChmsuSeal } from '../common/StatusBadge';
@@ -89,8 +89,8 @@ export const WorkspaceAccessPage: React.FC = () => {
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [showRegPw, setShowRegPw] = useState(false);
   const [regRole, setRegRole] = useState<UserRole>('regular');
+  const [regOfficeGroup, setRegOfficeGroup] = useState('');
   const [regOfficeId, setRegOfficeId] = useState('');
-  const [createNewOfficeMode, setCreateNewOfficeMode] = useState(false);
   const [newOfficeName, setNewOfficeName] = useState('');
   const [newOfficeCode, setNewOfficeCode] = useState('');
   const [regRoleTitle, setRegRoleTitle] = useState('');
@@ -102,6 +102,7 @@ export const WorkspaceAccessPage: React.FC = () => {
     name: string;
   } | null>(null);
   const [googleRole, setGoogleRole] = useState<UserRole>('regular');
+  const [googleOfficeGroup, setGoogleOfficeGroup] = useState('');
   const [googleOfficeId, setGoogleOfficeId] = useState('');
   const [googleRoleTitle, setGoogleRoleTitle] = useState('');
   const [googleOnboardingBusy, setGoogleOnboardingBusy] = useState(false);
@@ -109,21 +110,39 @@ export const WorkspaceAccessPage: React.FC = () => {
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (offices.length === 0) {
-      setCreateNewOfficeMode(true);
-      setRegOfficeId('');
-      setGoogleOfficeId('');
-    } else {
-      if (!regOfficeId || !offices.some((o) => o.id === regOfficeId)) {
-        setRegOfficeId(offices[0].id);
-        setCreateNewOfficeMode(false);
-      }
-      if (!googleOfficeId || !offices.some((o) => o.id === googleOfficeId)) {
-        setGoogleOfficeId(offices[0].id);
+  const availableOfficeGroups = (() => {
+    const groups: string[] = [...OFFICE_GROUPS];
+    for (const o of offices) {
+      if (o.officeGroup && !groups.includes(o.officeGroup)) {
+        groups.push(o.officeGroup);
       }
     }
-  }, [offices, regOfficeId, googleOfficeId]);
+    if (offices.some((o) => !o.officeGroup)) {
+      groups.push('Other Offices');
+    }
+    return groups;
+  })();
+
+  const getOfficesForGroup = (group: string) => {
+    if (!group) return [];
+    if (group === 'Other Offices') return offices.filter((o) => !o.officeGroup);
+    return offices.filter((o) => o.officeGroup === group);
+  };
+
+  const filteredRegOffices = getOfficesForGroup(regOfficeGroup);
+  const filteredGoogleOffices = getOfficesForGroup(googleOfficeGroup);
+
+  useEffect(() => {
+    if (regOfficeId && !filteredRegOffices.some((o) => o.id === regOfficeId)) {
+      setRegOfficeId('');
+    }
+  }, [regOfficeGroup, regOfficeId, filteredRegOffices]);
+
+  useEffect(() => {
+    if (googleOfficeId && !filteredGoogleOffices.some((o) => o.id === googleOfficeId)) {
+      setGoogleOfficeId('');
+    }
+  }, [googleOfficeGroup, googleOfficeId, filteredGoogleOffices]);
 
   useEffect(() => {
     const clientId = authConfig?.googleClientId;
@@ -146,6 +165,8 @@ export const WorkspaceAccessPage: React.FC = () => {
                 name: result.googleProfile.name,
               });
               setGoogleRole('regular');
+              setGoogleOfficeGroup('');
+              setGoogleOfficeId('');
               setGoogleRoleTitle('');
               setGoogleOnboardingError('');
             }
@@ -186,8 +207,12 @@ export const WorkspaceAccessPage: React.FC = () => {
     e.preventDefault();
     if (!pendingGoogleAuth) return;
     setGoogleOnboardingError('');
+    if (!googleOfficeGroup) {
+      setGoogleOnboardingError('Please select your Office Group first.');
+      return;
+    }
     if (!googleOfficeId) {
-      setGoogleOnboardingError('Please select your office or college.');
+      setGoogleOnboardingError('Please select your Office.');
       return;
     }
     setGoogleOnboardingBusy(true);
@@ -247,13 +272,17 @@ export const WorkspaceAccessPage: React.FC = () => {
       return;
     }
 
-    const creatingOffice = createNewOfficeMode || offices.length === 0;
+    const creatingOffice = offices.length === 0;
     if (creatingOffice && (!newOfficeName.trim() || !newOfficeCode.trim())) {
       setErrorMsg('Please enter both an Office / Unit Name and Office Code.');
       return;
     }
+    if (!creatingOffice && !regOfficeGroup) {
+      setErrorMsg('Please select an Office Group first.');
+      return;
+    }
     if (!creatingOffice && !regOfficeId) {
-      setErrorMsg('Please select your office or department.');
+      setErrorMsg('Please select your Office.');
       return;
     }
 
@@ -284,7 +313,7 @@ export const WorkspaceAccessPage: React.FC = () => {
     }
   };
 
-  const creatingOffice = createNewOfficeMode || offices.length === 0;
+  const creatingOffice = offices.length === 0;
 
   return (
     <div className="min-h-screen bg-[#F3F6F3] flex flex-col">
@@ -378,33 +407,81 @@ export const WorkspaceAccessPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Primary Office / Unit <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="grid gap-2.5 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
-                      <input
-                        type="text"
-                        required
-                        value={newOfficeName}
-                        onChange={(e) => setNewOfficeName(e.target.value)}
-                        placeholder="Office name (e.g., Management Information Systems)"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-chmsu-600 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <input
-                        type="text"
-                        required
-                        value={newOfficeCode}
-                        onChange={(e) => setNewOfficeCode(e.target.value.toUpperCase())}
-                        placeholder="Code (e.g., MIS)"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono-code text-sm uppercase text-slate-900 focus:border-chmsu-600 focus:outline-none"
-                      />
+                {creatingOffice ? (
+                  <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Primary Office / Unit <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      <div className="sm:col-span-2">
+                        <input
+                          type="text"
+                          required
+                          value={newOfficeName}
+                          onChange={(e) => setNewOfficeName(e.target.value)}
+                          placeholder="Office name (e.g., Information and Communications Technology Unit)"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-chmsu-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <input
+                          type="text"
+                          required
+                          value={newOfficeCode}
+                          onChange={(e) => setNewOfficeCode(e.target.value.toUpperCase())}
+                          placeholder="Code (e.g., ICT)"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono-code text-sm uppercase text-slate-900 focus:border-chmsu-600 focus:outline-none"
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Office Group <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        required
+                        value={regOfficeGroup}
+                        onChange={(e) => {
+                          setRegOfficeGroup(e.target.value);
+                          setRegOfficeId('');
+                        }}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                      >
+                        <option value="">-- Select Office Group --</option>
+                        {availableOfficeGroups.map((group) => (
+                          <option key={group} value={group}>
+                            {group}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Office <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        required
+                        disabled={!regOfficeGroup}
+                        value={regOfficeId}
+                        onChange={(e) => setRegOfficeId(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                      >
+                        <option value="">
+                          {regOfficeGroup ? '-- Select Office --' : '-- Select an Office Group first --'}
+                        </option>
+                        {filteredRegOffices.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
 
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -755,7 +832,7 @@ export const WorkspaceAccessPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div>
+                    <div className="sm:col-span-2">
                       <label className="mb-1 block text-xs font-semibold text-slate-700">
                         Account Type
                       </label>
@@ -769,35 +846,59 @@ export const WorkspaceAccessPage: React.FC = () => {
                       </select>
                     </div>
 
-                    <div>
-                      <div className="mb-1 flex items-center justify-between">
-                        <label className="text-xs font-semibold text-slate-700">
+                    {!creatingOffice ? (
+                      <>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                            Office Group <span className="text-rose-500">*</span>
+                          </label>
+                          <select
+                            required
+                            value={regOfficeGroup}
+                            onChange={(e) => {
+                              setRegOfficeGroup(e.target.value);
+                              setRegOfficeId('');
+                            }}
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                          >
+                            <option value="">-- Select Office Group --</option>
+                            {availableOfficeGroups.map((group) => (
+                              <option key={group} value={group}>
+                                {group}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                            Office <span className="text-rose-500">*</span>
+                          </label>
+                          <select
+                            required
+                            disabled={!regOfficeGroup}
+                            value={regOfficeId}
+                            onChange={(e) => setRegOfficeId(e.target.value)}
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                          >
+                            <option value="">
+                              {regOfficeGroup
+                                ? '-- Select Office --'
+                                : '-- Select an Office Group first --'}
+                            </option>
+                            {filteredRegOffices.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
                           Office / College <span className="text-rose-500">*</span>
                         </label>
-                        {offices.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setCreateNewOfficeMode((v) => !v)}
-                            className="inline-flex items-center gap-0.5 text-[11px] font-bold text-chmsu-700 hover:underline cursor-pointer"
-                          >
-                            <Plus className="h-3 w-3" />
-                            {creatingOffice ? 'Select Existing' : 'Other Office'}
-                          </button>
-                        )}
-                      </div>
-                      {!creatingOffice ? (
-                        <select
-                          value={regOfficeId}
-                          onChange={(e) => setRegOfficeId(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
-                        >
-                          {offices.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.name} ({o.code})
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
                         <div className="grid grid-cols-3 gap-2">
                           <input
                             type="text"
@@ -816,8 +917,8 @@ export const WorkspaceAccessPage: React.FC = () => {
                             className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 font-mono-code text-xs uppercase text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
                           />
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     <div className="sm:col-span-2">
                       <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -967,16 +1068,45 @@ export const WorkspaceAccessPage: React.FC = () => {
 
               <div>
                 <label className="mb-1 block font-semibold text-slate-700">
-                  Office / College <span className="text-rose-500">*</span>
+                  Office Group <span className="text-rose-500">*</span>
                 </label>
                 <select
-                  value={googleOfficeId}
-                  onChange={(e) => setGoogleOfficeId(e.target.value)}
+                  required
+                  value={googleOfficeGroup}
+                  onChange={(e) => {
+                    setGoogleOfficeGroup(e.target.value);
+                    setGoogleOfficeId('');
+                  }}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
                 >
-                  {offices.map((o) => (
+                  <option value="">-- Select Office Group --</option>
+                  {availableOfficeGroups.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Office <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  disabled={!googleOfficeGroup}
+                  value={googleOfficeId}
+                  onChange={(e) => setGoogleOfficeId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option value="">
+                    {googleOfficeGroup
+                      ? '-- Select Office --'
+                      : '-- Select an Office Group first --'}
+                  </option>
+                  {filteredGoogleOffices.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {o.name} ({o.code})
+                      {o.name}
                     </option>
                   ))}
                 </select>

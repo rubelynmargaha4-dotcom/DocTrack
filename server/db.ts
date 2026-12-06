@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import 'dotenv/config';
 import { Client, Pool } from 'pg';
 import {
+  OFFICIAL_CHMSU_OFFICES,
   createDefaultDuplicateRules,
   createDefaultNotificationRules,
   createEmptyDuplicateMetrics,
@@ -43,11 +44,14 @@ CREATE TABLE IF NOT EXISTS offices (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
+  office_group TEXT NOT NULL DEFAULT '',
   building TEXT NOT NULL DEFAULT '',
   head_name TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE offices ADD COLUMN IF NOT EXISTS office_group TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_offices_code ON offices (UPPER(code));
+CREATE INDEX IF NOT EXISTS idx_offices_group ON offices (office_group);
 
 CREATE TABLE IF NOT EXISTS folders (
   id TEXT PRIMARY KEY,
@@ -248,6 +252,20 @@ export async function initDatabase(): Promise<void> {
       [key, JSON.stringify(value)]
     );
   }
+
+  // Ensure the official CHMSU Office Groups & Offices exist in PostgreSQL
+  for (const off of OFFICIAL_CHMSU_OFFICES) {
+    await pool.query(
+      `INSERT INTO offices (id, code, name, office_group, building, head_name)
+       VALUES ($1, $2, $3, $4, '', '')
+       ON CONFLICT (code) DO UPDATE SET
+         office_group = CASE
+           WHEN offices.office_group = '' THEN EXCLUDED.office_group
+           ELSE offices.office_group
+         END`,
+      [off.id, off.code, off.name, off.officeGroup]
+    );
+  }
 }
 
 let dbReadyPromise: Promise<void> | null = null;
@@ -316,6 +334,7 @@ interface OfficeRow {
   id: string;
   code: string;
   name: string;
+  office_group: string;
   building: string;
   head_name: string;
   created_at: Date | string;
@@ -326,6 +345,7 @@ function mapOfficeRow(row: OfficeRow): OfficeInfo {
     id: row.id,
     code: row.code,
     name: row.name,
+    officeGroup: row.office_group || '',
     building: row.building || '',
     headName: row.head_name || '',
     avgTurnaroundHours: 0,
@@ -334,7 +354,9 @@ function mapOfficeRow(row: OfficeRow): OfficeInfo {
 }
 
 export async function getAllOffices(): Promise<OfficeInfo[]> {
-  const res = await pool.query<OfficeRow>('SELECT * FROM offices ORDER BY name ASC');
+  const res = await pool.query<OfficeRow>(
+    'SELECT * FROM offices ORDER BY office_group ASC, name ASC'
+  );
   return res.rows.map(mapOfficeRow);
 }
 
@@ -389,6 +411,7 @@ export async function getOfficeByCode(code: string): Promise<OfficeInfo | null> 
 export async function createOffice(params: {
   code: string;
   name: string;
+  officeGroup?: string;
   building?: string;
   headName?: string;
 }): Promise<OfficeInfo> {
@@ -397,13 +420,14 @@ export async function createOffice(params: {
   const id = `off-${cleanCode.toLowerCase()}-${crypto.randomBytes(3).toString('hex')}`;
 
   const res = await pool.query<OfficeRow>(
-    `INSERT INTO offices (id, code, name, building, head_name)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO offices (id, code, name, office_group, building, head_name)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING *`,
     [
       id,
       cleanCode,
       cleanName,
+      (params.officeGroup || '').trim(),
       (params.building || '').trim(),
       (params.headName || '').trim(),
     ]
@@ -422,6 +446,7 @@ export async function updateOfficeInDb(
   params: {
     code: string;
     name: string;
+    officeGroup?: string;
     building?: string;
     headName?: string;
   }
@@ -430,10 +455,17 @@ export async function updateOfficeInDb(
   const cleanName = params.name.trim();
   const res = await pool.query<OfficeRow>(
     `UPDATE offices
-     SET code = $2, name = $3, building = $4, head_name = $5
+     SET code = $2, name = $3, office_group = $4, building = $5, head_name = $6
      WHERE id = $1
      RETURNING *`,
-    [id, cleanCode, cleanName, (params.building || '').trim(), (params.headName || '').trim()]
+    [
+      id,
+      cleanCode,
+      cleanName,
+      (params.officeGroup || '').trim(),
+      (params.building || '').trim(),
+      (params.headName || '').trim(),
+    ]
   );
   if (!res.rows[0]) return null;
   // Keep user office_name in sync

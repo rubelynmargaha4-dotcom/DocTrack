@@ -201,6 +201,7 @@ interface DocTrackContextValue {
   createOffice: (payload: {
     code: string;
     name: string;
+    officeGroup?: string;
     building?: string;
     headName?: string;
   }) => Promise<void>;
@@ -209,6 +210,7 @@ interface DocTrackContextValue {
     payload: {
       code: string;
       name: string;
+      officeGroup?: string;
       building?: string;
       headName?: string;
     }

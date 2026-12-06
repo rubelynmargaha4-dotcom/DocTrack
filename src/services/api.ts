@@ -300,6 +300,7 @@ export const api = {
   createOffice: (payload: {
     code: string;
     name: string;
+    officeGroup?: string;
     building?: string;
     headName?: string;
   }) =>
@@ -314,6 +315,7 @@ export const api = {
     payload: {
       code: string;
       name: string;
+      officeGroup?: string;
       building?: string;
       headName?: string;
     }

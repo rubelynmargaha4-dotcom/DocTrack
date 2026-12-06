@@ -13,6 +13,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { OFFICE_GROUPS } from '../../constants/options';
 import { useDocTrack } from '../../context/DocTrackContext';
 import type { UserAccount, UserRole } from '../../types/doctrack';
 import { formatDateTime } from '../../utils/fileUtils';
@@ -39,7 +40,8 @@ export const UsersRolesView: React.FC = () => {
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('regular');
-  const [newOfficeId, setNewOfficeId] = useState(offices[0]?.id ?? '');
+  const [newOfficeGroup, setNewOfficeGroup] = useState('');
+  const [newOfficeId, setNewOfficeId] = useState('');
   const [newRoleTitle, setNewRoleTitle] = useState('');
   const [addError, setAddError] = useState('');
   const [addBusy, setAddBusy] = useState(false);
@@ -49,11 +51,34 @@ export const UsersRolesView: React.FC = () => {
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('regular');
+  const [editOfficeGroup, setEditOfficeGroup] = useState('');
   const [editOfficeId, setEditOfficeId] = useState('');
   const [editRoleTitle, setEditRoleTitle] = useState('');
   const [editPassword, setEditPassword] = useState('');
   const [editError, setEditError] = useState('');
   const [editBusy, setEditBusy] = useState(false);
+
+  const availableOfficeGroups = (() => {
+    const groups: string[] = [...OFFICE_GROUPS];
+    for (const o of offices) {
+      if (o.officeGroup && !groups.includes(o.officeGroup)) {
+        groups.push(o.officeGroup);
+      }
+    }
+    if (offices.some((o) => !o.officeGroup)) {
+      groups.push('Other Offices');
+    }
+    return groups;
+  })();
+
+  const getOfficesForGroup = (group: string) => {
+    if (!group) return [];
+    if (group === 'Other Offices') return offices.filter((o) => !o.officeGroup);
+    return offices.filter((o) => o.officeGroup === group);
+  };
+
+  const filteredNewOffices = getOfficesForGroup(newOfficeGroup);
+  const filteredEditOffices = getOfficesForGroup(editOfficeGroup);
 
   const regularCount = users.filter((u) => u.role === 'regular').length;
   const approverCount = users.filter((u) => u.role === 'approver').length;
@@ -82,10 +107,12 @@ export const UsersRolesView: React.FC = () => {
   };
 
   const openEditModal = (user: UserAccount) => {
+    const userOffice = offices.find((o) => o.id === user.officeId);
     setEditingUser(user);
     setEditName(user.name);
     setEditEmail(user.email);
     setEditRole(user.role);
+    setEditOfficeGroup(userOffice ? userOffice.officeGroup || 'Other Offices' : '');
     setEditOfficeId(user.officeId);
     setEditRoleTitle(user.roleTitle);
     setEditPassword('');
@@ -98,6 +125,10 @@ export const UsersRolesView: React.FC = () => {
     setEditError('');
     if (!editName.trim() || !editEmail.trim()) {
       setEditError('Full name and email address are required.');
+      return;
+    }
+    if (!editOfficeGroup || !editOfficeId) {
+      setEditError('Please select an Office Group and Office.');
       return;
     }
     if (editPassword && editPassword.length < 6) {
@@ -141,6 +172,10 @@ export const UsersRolesView: React.FC = () => {
       setAddError('Full name, valid email, and a password (min. 6 characters) are required.');
       return;
     }
+    if (!newOfficeGroup || !newOfficeId) {
+      setAddError('Please select an Office Group and Office.');
+      return;
+    }
     setAddBusy(true);
     try {
       await createUserAsAdmin({
@@ -148,13 +183,15 @@ export const UsersRolesView: React.FC = () => {
         email: newEmail.trim(),
         password: newPassword,
         role: newRole,
-        officeId: newOfficeId || offices[0]?.id,
+        officeId: newOfficeId,
         roleTitle: newRoleTitle.trim() || 'Campus Personnel',
       });
       setShowAddModal(false);
       setNewName('');
       setNewEmail('');
       setNewPassword('');
+      setNewOfficeGroup('');
+      setNewOfficeId('');
       setNewRoleTitle('');
     } catch (err) {
       setAddError(err instanceof Error ? err.message : 'Unable to create user account.');
@@ -248,6 +285,8 @@ export const UsersRolesView: React.FC = () => {
               type="button"
               onClick={() => {
                 setAddError('');
+                setNewOfficeGroup('');
+                setNewOfficeId('');
                 setShowAddModal(true);
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-chmsu-700 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-chmsu-800 cursor-pointer"
@@ -298,7 +337,14 @@ export const UsersRolesView: React.FC = () => {
                     <td className="px-4 py-3.5">
                       <RoleBadge role={user.role} />
                     </td>
-                    <td className="px-4 py-3.5 font-medium text-slate-800">{user.officeName}</td>
+                    <td className="px-4 py-3.5">
+                      <div className="font-medium text-slate-800">{user.officeName}</div>
+                      {offices.find((o) => o.id === user.officeId)?.officeGroup && (
+                        <div className="text-[10px] text-slate-400">
+                          {offices.find((o) => o.id === user.officeId)?.officeGroup}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3.5">
                       {user.active ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
@@ -413,33 +459,59 @@ export const UsersRolesView: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
                 />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700">Role</label>
-                  <select
-                    value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as UserRole)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
-                  >
-                    <option value="regular">Regular User</option>
-                    <option value="approver">Office Approver</option>
-                    <option value="admin">Administrator</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700">Office</label>
-                  <select
-                    value={newOfficeId}
-                    onChange={(e) => setNewOfficeId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
-                  >
-                    {offices.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.code} — {o.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Role</label>
+                <select
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value as UserRole)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  <option value="regular">Regular User</option>
+                  <option value="approver">Office Approver</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Office Group <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={newOfficeGroup}
+                  onChange={(e) => {
+                    setNewOfficeGroup(e.target.value);
+                    setNewOfficeId('');
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  <option value="">-- Select Office Group --</option>
+                  {availableOfficeGroups.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Office <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  disabled={!newOfficeGroup}
+                  value={newOfficeId}
+                  onChange={(e) => setNewOfficeId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option value="">
+                    {newOfficeGroup ? '-- Select Office --' : '-- Select an Office Group first --'}
+                  </option>
+                  {filteredNewOffices.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="mb-1 block font-semibold text-slate-700">Position / Title</label>
@@ -535,34 +607,62 @@ export const UsersRolesView: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
                 />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700">Role</label>
-                  <select
-                    value={editRole}
-                    disabled={editingUser.id === currentUser?.id}
-                    onChange={(e) => setEditRole(e.target.value as UserRole)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none disabled:opacity-60"
-                  >
-                    <option value="regular">Regular User</option>
-                    <option value="approver">Office Approver</option>
-                    <option value="admin">Administrator</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700">Office</label>
-                  <select
-                    value={editOfficeId}
-                    onChange={(e) => setEditOfficeId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
-                  >
-                    {offices.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.code} — {o.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Role</label>
+                <select
+                  value={editRole}
+                  disabled={editingUser.id === currentUser?.id}
+                  onChange={(e) => setEditRole(e.target.value as UserRole)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none disabled:opacity-60"
+                >
+                  <option value="regular">Regular User</option>
+                  <option value="approver">Office Approver</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Office Group <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={editOfficeGroup}
+                  onChange={(e) => {
+                    setEditOfficeGroup(e.target.value);
+                    setEditOfficeId('');
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  <option value="">-- Select Office Group --</option>
+                  {availableOfficeGroups.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Office <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  disabled={!editOfficeGroup}
+                  value={editOfficeId}
+                  onChange={(e) => setEditOfficeId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option value="">
+                    {editOfficeGroup
+                      ? '-- Select Office --'
+                      : '-- Select an Office Group first --'}
+                  </option>
+                  {filteredEditOffices.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="mb-1 block font-semibold text-slate-700">Position / Title</label>

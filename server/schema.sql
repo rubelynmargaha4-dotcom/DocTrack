@@ -5,12 +5,15 @@ CREATE TABLE IF NOT EXISTS offices (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
+  office_group TEXT NOT NULL DEFAULT '',
   building TEXT NOT NULL DEFAULT '',
   head_name TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE offices ADD COLUMN IF NOT EXISTS office_group TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_offices_code ON offices (UPPER(code));
+CREATE INDEX IF NOT EXISTS idx_offices_group ON offices (office_group);
 
 CREATE TABLE IF NOT EXISTS folders (
   id TEXT PRIMARY KEY,

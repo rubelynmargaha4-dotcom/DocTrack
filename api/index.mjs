@@ -127,6 +127,221 @@ import "dotenv/config";
 import { Client, Pool } from "pg";
 
 // src/constants/options.ts
+var OFFICIAL_CHMSU_OFFICES = [
+  // Office of the University President
+  {
+    id: "off-amo",
+    code: "AMO",
+    name: "Audit Management Office",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-cier",
+    code: "CIER",
+    name: "Center for Internationalization and External Relations (CIER) Office",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-ict",
+    code: "ICT",
+    name: "Information and Communications Technology (ICT) Unit",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-legal",
+    code: "LEGAL",
+    name: "Legal Unit",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-ubs",
+    code: "UBS",
+    name: "Office of the University Board Secretary",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-oup",
+    code: "OUP",
+    name: "Office of the University President",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-ppdm",
+    code: "PPDM",
+    name: "Physical Plant Development and Management (PPDM) Office",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-pme",
+    code: "PME",
+    name: "Planning, Monitoring, and Evaluation (PME) Office",
+    officeGroup: "Office of the University President"
+  },
+  {
+    id: "off-qmo",
+    code: "QMO",
+    name: "Quality Management Office",
+    officeGroup: "Office of the University President"
+  },
+  // Office of the Vice President for Administration and Finance
+  {
+    id: "off-acct",
+    code: "ACCT",
+    name: "Accounting Section",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-bao",
+    code: "BAO",
+    name: "Business Affairs Office",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-bdg",
+    code: "BDG",
+    name: "Budget Section",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-cash",
+    code: "CASH",
+    name: "Cashier Management Section",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-drrmo",
+    code: "DRRMO",
+    name: "Disaster Risk Reduction and Management Office",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-gso",
+    code: "GSO",
+    name: "General Services Office",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-hrmo",
+    code: "HRMO",
+    name: "Human Resource Management Office / Human Resource Development Office",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-vpaf",
+    code: "VPAF",
+    name: "Office of the CAO / VPAF",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-pmo",
+    code: "PMO",
+    name: "Procurement Management Office",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-rmo",
+    code: "RMO",
+    name: "Records Management Office",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  {
+    id: "off-spmo",
+    code: "SPMO",
+    name: "Supply and Property Management Office",
+    officeGroup: "Office of the Vice President for Administration and Finance"
+  },
+  // Office of the Vice President for Academic Affairs
+  {
+    id: "off-aao",
+    code: "AAO",
+    name: "Alumni Affairs Office",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-cas",
+    code: "CAS",
+    name: "Office of the Dean, College of Arts and Sciences",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-coed",
+    code: "COED",
+    name: "Office of the Dean, College of Education",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-coe",
+    code: "COE",
+    name: "Office of the Dean, College of Engineering",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-cit",
+    code: "CIT",
+    name: "Office of the Dean, College of Industrial Technology",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-aep",
+    code: "AEP",
+    name: "Office of the Advanced Education Program",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-oar",
+    code: "OAR",
+    name: "Office of the Admission and Registrarship",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-cimd",
+    code: "CIMD",
+    name: "Office of the Curriculum and Instructional Materials Development",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-ogs",
+    code: "OGS",
+    name: "Office of the Guidance Services",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-olis",
+    code: "OLIS",
+    name: "Office of the Library and Information Services",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-nstp",
+    code: "NSTP",
+    name: "Office of the National Service Training Program",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-osas",
+    code: "OSAS",
+    name: "Office of the Students Affairs and Services",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-ovpaa",
+    code: "OVPAA",
+    name: "Office of the Vice President for Academic Affairs",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-dental",
+    code: "DENTAL",
+    name: "Dental Clinic",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  },
+  {
+    id: "off-medical",
+    code: "MED",
+    name: "Medical Clinic",
+    officeGroup: "Office of the Vice President for Academic Affairs"
+  }
+];
 function createDefaultDuplicateRules() {
   return {
     exactFileEnabled: true,
@@ -173,11 +388,14 @@ CREATE TABLE IF NOT EXISTS offices (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
+  office_group TEXT NOT NULL DEFAULT '',
   building TEXT NOT NULL DEFAULT '',
   head_name TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE offices ADD COLUMN IF NOT EXISTS office_group TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_offices_code ON offices (UPPER(code));
+CREATE INDEX IF NOT EXISTS idx_offices_group ON offices (office_group);
 
 CREATE TABLE IF NOT EXISTS folders (
   id TEXT PRIMARY KEY,
@@ -355,6 +573,18 @@ async function initDatabase() {
       [key, JSON.stringify(value)]
     );
   }
+  for (const off of OFFICIAL_CHMSU_OFFICES) {
+    await pool.query(
+      `INSERT INTO offices (id, code, name, office_group, building, head_name)
+       VALUES ($1, $2, $3, $4, '', '')
+       ON CONFLICT (code) DO UPDATE SET
+         office_group = CASE
+           WHEN offices.office_group = '' THEN EXCLUDED.office_group
+           ELSE offices.office_group
+         END`,
+      [off.id, off.code, off.name, off.officeGroup]
+    );
+  }
 }
 var dbReadyPromise = null;
 function ensureDbInitialized() {
@@ -399,6 +629,7 @@ function mapOfficeRow(row) {
     id: row.id,
     code: row.code,
     name: row.name,
+    officeGroup: row.office_group || "",
     building: row.building || "",
     headName: row.head_name || "",
     avgTurnaroundHours: 0,
@@ -406,7 +637,9 @@ function mapOfficeRow(row) {
   };
 }
 async function getAllOffices() {
-  const res = await pool.query("SELECT * FROM offices ORDER BY name ASC");
+  const res = await pool.query(
+    "SELECT * FROM offices ORDER BY office_group ASC, name ASC"
+  );
   return res.rows.map(mapOfficeRow);
 }
 async function getAllOfficesWithMetrics(documents) {
@@ -449,13 +682,14 @@ async function createOffice(params) {
   const cleanName = params.name.trim();
   const id = `off-${cleanCode.toLowerCase()}-${crypto.randomBytes(3).toString("hex")}`;
   const res = await pool.query(
-    `INSERT INTO offices (id, code, name, building, head_name)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO offices (id, code, name, office_group, building, head_name)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING *`,
     [
       id,
       cleanCode,
       cleanName,
+      (params.officeGroup || "").trim(),
       (params.building || "").trim(),
       (params.headName || "").trim()
     ]
@@ -471,10 +705,17 @@ async function updateOfficeInDb(id, params) {
   const cleanName = params.name.trim();
   const res = await pool.query(
     `UPDATE offices
-     SET code = $2, name = $3, building = $4, head_name = $5
+     SET code = $2, name = $3, office_group = $4, building = $5, head_name = $6
      WHERE id = $1
      RETURNING *`,
-    [id, cleanCode, cleanName, (params.building || "").trim(), (params.headName || "").trim()]
+    [
+      id,
+      cleanCode,
+      cleanName,
+      (params.officeGroup || "").trim(),
+      (params.building || "").trim(),
+      (params.headName || "").trim()
+    ]
   );
   if (!res.rows[0]) return null;
   await pool.query("UPDATE users SET office_name = $2 WHERE office_id = $1", [id, cleanName]);
@@ -2607,7 +2848,7 @@ app.put("/api/admin/notification-rules", requireAdmin, async (req, res) => {
 app.post("/api/admin/offices", requireAdmin, async (req, res) => {
   try {
     const actor = req.user;
-    const { code, name, building, headName } = req.body;
+    const { code, name, officeGroup, building, headName } = req.body;
     if (!code?.trim() || !name?.trim()) {
       res.status(400).json({ error: "Office code and office name are required." });
       return;
@@ -2624,6 +2865,7 @@ app.post("/api/admin/offices", requireAdmin, async (req, res) => {
     const office = await createOffice({
       code: cleanCode,
       name: name.trim(),
+      officeGroup: officeGroup?.trim() || "",
       building: building?.trim() || "",
       headName: headName?.trim() || ""
     });
@@ -2653,7 +2895,7 @@ app.patch("/api/admin/offices/:id", requireAdmin, async (req, res) => {
   try {
     const actor = req.user;
     const officeId = String(req.params.id);
-    const { code, name, building, headName } = req.body;
+    const { code, name, officeGroup, building, headName } = req.body;
     if (!code?.trim() || !name?.trim()) {
       res.status(400).json({ error: "Office code and office name are required." });
       return;
@@ -2667,6 +2909,7 @@ app.patch("/api/admin/offices/:id", requireAdmin, async (req, res) => {
     const updated = await updateOfficeInDb(officeId, {
       code: cleanCode,
       name: name.trim(),
+      officeGroup: officeGroup?.trim() || "",
       building: building?.trim() || "",
       headName: headName?.trim() || ""
     });

@@ -12,7 +12,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { DOCUMENT_TYPES } from '../../constants/options';
+import { DOCUMENT_TYPES, OFFICE_GROUPS } from '../../constants/options';
 import { useDocTrack } from '../../context/DocTrackContext';
 import type { OfficeInfo } from '../../types/doctrack';
 
@@ -37,12 +37,14 @@ export const OfficesPathsView: React.FC = () => {
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(templates[0]?.id ?? '');
   const [actionError, setActionError] = useState('');
+  const [officeGroupFilter, setOfficeGroupFilter] = useState<string>('all');
 
   // Add / Edit Office Modal
   const [showOfficeModal, setShowOfficeModal] = useState(false);
   const [editingOffice, setEditingOffice] = useState<OfficeInfo | null>(null);
   const [officeCode, setOfficeCode] = useState('');
   const [officeName, setOfficeName] = useState('');
+  const [officeGroup, setOfficeGroup] = useState('');
   const [officeBuilding, setOfficeBuilding] = useState('');
   const [officeHead, setOfficeHead] = useState('');
   const [officeBusy, setOfficeBusy] = useState(false);
@@ -72,6 +74,7 @@ export const OfficesPathsView: React.FC = () => {
     setEditingOffice(null);
     setOfficeCode('');
     setOfficeName('');
+    setOfficeGroup(OFFICE_GROUPS[0]);
     setOfficeBuilding('');
     setOfficeHead('');
     setOfficeError('');
@@ -82,6 +85,7 @@ export const OfficesPathsView: React.FC = () => {
     setEditingOffice(office);
     setOfficeCode(office.code);
     setOfficeName(office.name);
+    setOfficeGroup(office.officeGroup || '');
     setOfficeBuilding(office.building);
     setOfficeHead(office.headName);
     setOfficeError('');
@@ -100,6 +104,7 @@ export const OfficesPathsView: React.FC = () => {
       const payload = {
         code: officeCode.trim().toUpperCase(),
         name: officeName.trim(),
+        officeGroup: officeGroup.trim(),
         building: officeBuilding.trim(),
         headName: officeHead.trim(),
       };
@@ -112,6 +117,7 @@ export const OfficesPathsView: React.FC = () => {
       setEditingOffice(null);
       setOfficeCode('');
       setOfficeName('');
+      setOfficeGroup('');
       setOfficeBuilding('');
       setOfficeHead('');
     } catch (err) {
@@ -120,6 +126,12 @@ export const OfficesPathsView: React.FC = () => {
       setOfficeBusy(false);
     }
   };
+
+  const filteredOffices = offices.filter((office) => {
+    if (officeGroupFilter === 'all') return true;
+    if (officeGroupFilter === '__ungrouped') return !office.officeGroup;
+    return office.officeGroup === officeGroupFilter;
+  });
 
   const handleDeleteOffice = async (officeId: string) => {
     setActionError('');
@@ -237,24 +249,43 @@ export const OfficesPathsView: React.FC = () => {
               approval routing.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openAddOfficeModal}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-chmsu-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-chmsu-800 cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Office
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={officeGroupFilter}
+              onChange={(e) => setOfficeGroupFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+            >
+              <option value="all">All Office Groups ({offices.length})</option>
+              {OFFICE_GROUPS.map((group) => (
+                <option key={group} value={group}>
+                  {group} ({offices.filter((o) => o.officeGroup === group).length})
+                </option>
+              ))}
+              {offices.some((o) => !o.officeGroup) && (
+                <option value="__ungrouped">
+                  Other / Ungrouped ({offices.filter((o) => !o.officeGroup).length})
+                </option>
+              )}
+            </select>
+            <button
+              type="button"
+              onClick={openAddOfficeModal}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-chmsu-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-chmsu-800 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Office
+            </button>
+          </div>
         </div>
 
-        {offices.length === 0 ? (
+        {filteredOffices.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
-            No offices added yet. Click <strong>Add Office</strong> above to register your campus
-            offices.
+            No offices found for this filter. Click <strong>Add Office</strong> above to register
+            an office.
           </div>
         ) : (
           <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
-            {offices.map((office) => (
+            {filteredOffices.map((office) => (
               <div
                 key={office.id}
                 className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 transition hover:border-chmsu-300 hover:bg-white"
@@ -289,6 +320,11 @@ export const OfficesPathsView: React.FC = () => {
                   </div>
                 </div>
                 <div className="mt-2 text-sm font-bold text-slate-900">{office.name}</div>
+                {office.officeGroup && (
+                  <div className="mt-1 text-[11px] font-medium text-chmsu-800">
+                    {office.officeGroup}
+                  </div>
+                )}
                 {office.headName && (
                   <div className="mt-0.5 text-xs text-slate-600">{office.headName}</div>
                 )}
@@ -478,6 +514,24 @@ export const OfficesPathsView: React.FC = () => {
                   {officeError}
                 </div>
               )}
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Office Group <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={officeGroup}
+                  onChange={(e) => setOfficeGroup(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  <option value="">-- Select Office Group --</option>
+                  {OFFICE_GROUPS.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block font-semibold text-slate-700">

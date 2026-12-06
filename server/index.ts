@@ -2121,9 +2121,10 @@ app.put('/api/admin/notification-rules', requireAdmin, async (req: AuthedRequest
 app.post('/api/admin/offices', requireAdmin, async (req: AuthedRequest, res) => {
   try {
     const actor = req.user!;
-    const { code, name, building, headName } = req.body as {
+    const { code, name, officeGroup, building, headName } = req.body as {
       code?: string;
       name?: string;
+      officeGroup?: string;
       building?: string;
       headName?: string;
     };
@@ -2147,6 +2148,7 @@ app.post('/api/admin/offices', requireAdmin, async (req: AuthedRequest, res) => 
     const office = await createOffice({
       code: cleanCode,
       name: name.trim(),
+      officeGroup: officeGroup?.trim() || '',
       building: building?.trim() || '',
       headName: headName?.trim() || '',
     });
@@ -2179,9 +2181,10 @@ app.patch('/api/admin/offices/:id', requireAdmin, async (req: AuthedRequest, res
   try {
     const actor = req.user!;
     const officeId = String(req.params.id);
-    const { code, name, building, headName } = req.body as {
+    const { code, name, officeGroup, building, headName } = req.body as {
       code?: string;
       name?: string;
+      officeGroup?: string;
       building?: string;
       headName?: string;
     };
@@ -2201,6 +2204,7 @@ app.patch('/api/admin/offices/:id', requireAdmin, async (req: AuthedRequest, res
     const updated = await updateOfficeInDb(officeId, {
       code: cleanCode,
       name: name.trim(),
+      officeGroup: officeGroup?.trim() || '',
       building: building?.trim() || '',
       headName: headName?.trim() || '',
     });

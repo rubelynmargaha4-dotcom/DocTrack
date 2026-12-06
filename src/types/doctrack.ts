@@ -70,6 +70,7 @@ export interface OfficeInfo {
   id: string;
   code: string;
   name: string;
+  officeGroup: string;
   building: string;
   headName: string;
   avgTurnaroundHours: number;

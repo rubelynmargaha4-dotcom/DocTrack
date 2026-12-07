@@ -28,6 +28,7 @@ import type {
 import {
   downloadSignedDocumentCopy,
   downloadSigningCopyDocument,
+  getActiveSigningCopy,
   type DuplicateCandidateInput,
 } from '../utils/fileUtils';
 
@@ -601,13 +602,28 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!currentUser) return;
     const target = state.documents.find((d) => d.id === documentId);
     if (!target) return;
-    downloadSigningCopyDocument(target, currentUser.officeName, currentUser.name);
+
+    const signingCopy = getActiveSigningCopy(target);
+    if (signingCopy.storedFileName) {
+      const url = `/api/files/${encodeURIComponent(signingCopy.storedFileName)}?name=${encodeURIComponent(signingCopy.fileName)}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = signingCopy.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      downloadSigningCopyDocument(target, currentUser.officeName, currentUser.name);
+    }
+
     const res = await api.exportSigningCopy(documentId);
     setState(res.state);
     pushToast({
       type: 'info',
-      title: 'Signing copy exported',
-      description: 'Sign, scan/photograph, then attach the signed file in Step 2.',
+      title: `Signing copy downloaded (${signingCopy.fileName})`,
+      description: signingCopy.isFromPreviousOffice
+        ? `Includes signature from ${signingCopy.previousOfficeName}. Add your signature and upload the updated signed file in Step 2.`
+        : 'Add your office signature, then upload the signed file in Step 2 so it becomes the signing copy for the next office.',
     });
   };
 

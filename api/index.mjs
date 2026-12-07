@@ -120,6 +120,34 @@ function runDuplicateDetection(candidate, documents, rules, currentUserRole) {
   }
   return bestMatch;
 }
+function getActiveSigningCopy(doc) {
+  const maxPrevIdx = Math.min(doc.currentStepIndex - 1, doc.approvalPath.length - 1);
+  for (let i = maxPrevIdx; i >= 0; i -= 1) {
+    const prevStep = doc.approvalPath[i];
+    if (prevStep && prevStep.status === "approved" && prevStep.signedFileName) {
+      return {
+        fileName: prevStep.signedFileName,
+        fileSize: prevStep.signedFileSize || doc.fileSize,
+        storedFileName: prevStep.signedStoredName,
+        sourceLabel: `Signed copy from ${prevStep.officeName} (Step ${i + 1})`,
+        isFromPreviousOffice: true,
+        previousOfficeName: prevStep.officeName,
+        previousStepNumber: i + 1,
+        signedBy: prevStep.actedBy,
+        signedAt: prevStep.actedAt
+      };
+    }
+  }
+  return {
+    fileName: doc.fileName,
+    fileSize: doc.fileSize,
+    storedFileName: doc.storedFileName,
+    sourceLabel: `Original submitted file (${doc.originatingOfficeName})`,
+    isFromPreviousOffice: false,
+    signedBy: doc.submittedByName,
+    signedAt: doc.submittedAt
+  };
+}
 
 // server/db.ts
 import crypto from "node:crypto";
@@ -2229,6 +2257,7 @@ app.post("/api/documents/:id/export-signing-copy", requireAuth, async (req, res)
     res.status(403).json({ error: "Archived documents are read-only and cannot be modified." });
     return;
   }
+  const signingCopy = getActiveSigningCopy(target);
   const updatedDoc = {
     ...target,
     currentStepSigningCopyExported: true
@@ -2241,10 +2270,12 @@ app.post("/api/documents/:id/export-signing-copy", requireAuth, async (req, res)
     officeName: actor.officeName,
     action: "EDIT",
     affectedRecord: target.trackingNumber,
-    summary: `Exported printable signing copy for ${target.trackingNumber}`,
+    summary: `Exported signing copy (${signingCopy.fileName}) for ${target.trackingNumber}`,
     details: {
       office: actor.officeName,
-      exportedBy: actor.name
+      exportedBy: actor.name,
+      signingCopyFile: signingCopy.fileName,
+      source: signingCopy.sourceLabel
     }
   });
   res.json({ document: updatedDoc, state: await buildBootstrapPayload() });

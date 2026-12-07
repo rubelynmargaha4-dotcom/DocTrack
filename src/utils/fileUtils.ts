@@ -223,6 +223,56 @@ export function runDuplicateDetection(
   return bestMatch;
 }
 
+export interface SigningCopySource {
+  fileName: string;
+  fileSize: string;
+  storedFileName?: string;
+  sourceLabel: string;
+  isFromPreviousOffice: boolean;
+  previousOfficeName?: string;
+  previousStepNumber?: number;
+  signedBy?: string;
+  signedAt?: string;
+}
+
+/**
+ * Resolves the active signing copy file for the document's current approval step.
+ * - For Step 2+ (after at least one prior office signed and released), returns the
+ *   uploaded signed file from the most recent approved prior office so their signature
+ *   is preserved in the file passed to the next office.
+ * - For Step 1 (or if no prior office uploaded a signed file), returns the originally
+ *   submitted document file.
+ */
+export function getActiveSigningCopy(doc: DocumentRecord): SigningCopySource {
+  const maxPrevIdx = Math.min(doc.currentStepIndex - 1, doc.approvalPath.length - 1);
+  for (let i = maxPrevIdx; i >= 0; i -= 1) {
+    const prevStep = doc.approvalPath[i];
+    if (prevStep && prevStep.status === 'approved' && prevStep.signedFileName) {
+      return {
+        fileName: prevStep.signedFileName,
+        fileSize: prevStep.signedFileSize || doc.fileSize,
+        storedFileName: prevStep.signedStoredName,
+        sourceLabel: `Signed copy from ${prevStep.officeName} (Step ${i + 1})`,
+        isFromPreviousOffice: true,
+        previousOfficeName: prevStep.officeName,
+        previousStepNumber: i + 1,
+        signedBy: prevStep.actedBy,
+        signedAt: prevStep.actedAt,
+      };
+    }
+  }
+
+  return {
+    fileName: doc.fileName,
+    fileSize: doc.fileSize,
+    storedFileName: doc.storedFileName,
+    sourceLabel: `Original submitted file (${doc.originatingOfficeName})`,
+    isFromPreviousOffice: false,
+    signedBy: doc.submittedByName,
+    signedAt: doc.submittedAt,
+  };
+}
+
 export function triggerFileDownload(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);

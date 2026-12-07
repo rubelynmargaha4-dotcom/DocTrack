@@ -20,6 +20,7 @@ import type {
 } from '../src/types/doctrack';
 import {
   generateTrackingNumber,
+  getActiveSigningCopy,
   runDuplicateDetection,
   simpleHashString,
 } from '../src/utils/fileUtils';
@@ -1381,6 +1382,8 @@ app.post('/api/documents/:id/export-signing-copy', requireAuth, async (req: Auth
     return;
   }
 
+  const signingCopy = getActiveSigningCopy(target);
+
   const updatedDoc: DocumentRecord = {
     ...target,
     currentStepSigningCopyExported: true,
@@ -1394,10 +1397,12 @@ app.post('/api/documents/:id/export-signing-copy', requireAuth, async (req: Auth
     officeName: actor.officeName,
     action: 'EDIT',
     affectedRecord: target.trackingNumber,
-    summary: `Exported printable signing copy for ${target.trackingNumber}`,
+    summary: `Exported signing copy (${signingCopy.fileName}) for ${target.trackingNumber}`,
     details: {
       office: actor.officeName,
       exportedBy: actor.name,
+      signingCopyFile: signingCopy.fileName,
+      source: signingCopy.sourceLabel,
     },
   });
 

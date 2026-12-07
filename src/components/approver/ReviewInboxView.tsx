@@ -27,6 +27,7 @@ import type { DocumentPriority } from '../../types/doctrack';
 import {
   formatDateTime,
   formatDurationHours,
+  getActiveSigningCopy,
   hoursSince,
 } from '../../utils/fileUtils';
 import { DocumentStatusBadge, FolderBadge, PriorityBadge } from '../common/StatusBadge';
@@ -211,6 +212,10 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
   const isStep1Approved = Boolean(selectedDoc?.currentStepApprovedDraft);
   const hasSignedFile = Boolean(selectedDoc?.currentStepSignedFileName);
   const canRelease = isStep1Approved && hasSignedFile;
+  const activeSigningCopy = selectedDoc ? getActiveSigningCopy(selectedDoc) : null;
+  const hasNextOffice = Boolean(
+    selectedDoc && selectedDoc.currentStepIndex + 1 < selectedDoc.approvalPath.length
+  );
 
   return (
     <div className="space-y-5">
@@ -498,31 +503,41 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
                       </div>
                     </div>
                     <div>
-                      <span className="text-slate-500">Attached File</span>
+                      <span className="text-slate-500">
+                        {activeSigningCopy?.isFromPreviousOffice
+                          ? `Current Signing Copy (Signed by ${activeSigningCopy.previousOfficeName})`
+                          : 'Attached File (Signing Copy)'}
+                      </span>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>
                             downloadStoredOrGeneratedFile({
-                              storedFileName: selectedDoc.storedFileName,
-                              fileName: selectedDoc.fileName,
+                              storedFileName: activeSigningCopy?.storedFileName,
+                              fileName: activeSigningCopy?.fileName ?? selectedDoc.fileName,
                               trackingNumber: selectedDoc.trackingNumber,
                               title: selectedDoc.title,
-                              signedBy: selectedDoc.submittedByName,
-                              signedAt: selectedDoc.submittedAt,
-                              officeName: selectedDoc.originatingOfficeName,
+                              signedBy: activeSigningCopy?.signedBy ?? selectedDoc.submittedByName,
+                              signedAt: activeSigningCopy?.signedAt ?? selectedDoc.submittedAt,
+                              officeName:
+                                activeSigningCopy?.previousOfficeName ??
+                                selectedDoc.originatingOfficeName,
                             })
                           }
                           className="flex items-center gap-1.5 font-semibold text-chmsu-800 hover:underline cursor-pointer text-left"
                         >
                           <Paperclip className="h-3.5 w-3.5 shrink-0" />
-                          {selectedDoc.fileName} ({selectedDoc.fileSize})
+                          {activeSigningCopy?.fileName ?? selectedDoc.fileName} (
+                          {activeSigningCopy?.fileSize ?? selectedDoc.fileSize})
                         </button>
-                        {selectedDoc.storedFileName && (
+                        {activeSigningCopy?.storedFileName && (
                           <button
                             type="button"
                             onClick={() =>
-                              previewStoredFile(selectedDoc.storedFileName!, selectedDoc.fileName)
+                              previewStoredFile(
+                                activeSigningCopy.storedFileName!,
+                                activeSigningCopy.fileName
+                              )
                             }
                             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                           >
@@ -531,6 +546,28 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
                           </button>
                         )}
                       </div>
+                      {activeSigningCopy?.isFromPreviousOffice && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          <span>Original submission:</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadStoredOrGeneratedFile({
+                                storedFileName: selectedDoc.storedFileName,
+                                fileName: selectedDoc.fileName,
+                                trackingNumber: selectedDoc.trackingNumber,
+                                title: selectedDoc.title,
+                                signedBy: selectedDoc.submittedByName,
+                                signedAt: selectedDoc.submittedAt,
+                                officeName: selectedDoc.originatingOfficeName,
+                              })
+                            }
+                            className="font-medium text-slate-700 hover:text-chmsu-800 hover:underline cursor-pointer"
+                          >
+                            {selectedDoc.fileName} ({selectedDoc.fileSize})
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <div>
                       <span className="text-slate-500">Current Stage & Time in Office</span>
@@ -696,9 +733,61 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
                     </div>
 
                     <p className="mt-1.5 text-xs text-slate-600">
-                      Export the formatted CHMSU signing copy for physical/wet signature, then select
-                      or replace the scanned/photographed signed file.
+                      {activeSigningCopy?.isFromPreviousOffice ? (
+                        <>
+                          Download the signed file uploaded by{' '}
+                          <strong>{activeSigningCopy.previousOfficeName}</strong> (Step{' '}
+                          {activeSigningCopy.previousStepNumber}), which already contains their
+                          signature. Add your office&apos;s signature, then upload the updated
+                          signed file below
+                          {hasNextOffice
+                            ? ' so it becomes the signing copy for the next office.'
+                            : ' to finalize and archive the completed document.'}
+                        </>
+                      ) : (
+                        <>
+                          Download the submitted file as your signing copy, add your office&apos;s
+                          signature, then upload the signed file below
+                          {hasNextOffice
+                            ? ' so it becomes the signing copy for the next office in the path.'
+                            : ' to finalize and archive the completed document.'}
+                        </>
+                      )}
                     </p>
+
+                    {activeSigningCopy && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-chmsu-200/80 bg-white px-3.5 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="h-4 w-4 shrink-0 text-chmsu-700" />
+                          <div className="min-w-0">
+                            <div className="truncate font-mono-code font-semibold text-slate-900">
+                              {activeSigningCopy.fileName}{' '}
+                              <span className="font-sans font-normal text-slate-500">
+                                ({activeSigningCopy.fileSize})
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-chmsu-800">
+                              {activeSigningCopy.sourceLabel}
+                            </div>
+                          </div>
+                        </div>
+                        {activeSigningCopy.storedFileName && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              previewStoredFile(
+                                activeSigningCopy.storedFileName!,
+                                activeSigningCopy.fileName
+                              )
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Preview Copy
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     <div className="mt-3 flex flex-wrap items-center gap-2.5">
                       <button
@@ -708,7 +797,7 @@ export const ReviewInboxView: React.FC<ReviewInboxViewProps> = ({
                       >
                         <FileDown className="h-4 w-4" />
                         {selectedDoc.currentStepSigningCopyExported
-                          ? 'Export Signing Copy Again'
+                          ? 'Download Signing Copy Again'
                           : 'Export Signing Copy'}
                       </button>
 

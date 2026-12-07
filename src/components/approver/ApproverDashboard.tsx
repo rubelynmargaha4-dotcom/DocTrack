@@ -16,6 +16,7 @@ import {
   isSameDay,
 } from '../../utils/fileUtils';
 import { DocumentStatusBadge, PriorityBadge } from '../common/StatusBadge';
+import { CompletionNotificationsBanner } from '../shared/CompletionNotificationsBanner';
 
 export const ApproverDashboard: React.FC = () => {
   const {
@@ -58,6 +59,9 @@ export const ApproverDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Originating Office Final Completion Notifications */}
+      <CompletionNotificationsBanner />
+
       {/* Escalation Reminder Banners (dynamically driven by Admin Notification Rules) */}
       {notificationRules.inAppEnabled && delayedDocs.length > 0 && (
         <div className="space-y-2.5">

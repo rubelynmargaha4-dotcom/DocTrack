@@ -10,6 +10,7 @@ import {
 import type {
   ApprovalPathTemplate,
   AuditLogEntry,
+  CompletionNotification,
   DocumentRecord,
   DocumentTypeItem,
   DuplicateMetrics,
@@ -144,6 +145,27 @@ CREATE TABLE IF NOT EXISTS stored_files (
   content BYTEA NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  recipient_office_id TEXT NOT NULL,
+  recipient_user_id TEXT,
+  document_id TEXT NOT NULL,
+  tracking_number TEXT NOT NULL,
+  document_title TEXT NOT NULL,
+  document_type TEXT NOT NULL,
+  final_office_name TEXT NOT NULL,
+  final_signed_by TEXT NOT NULL,
+  final_signed_file_name TEXT NOT NULL,
+  final_signed_file_size TEXT NOT NULL,
+  final_signed_stored_name TEXT,
+  message TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  read_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_office ON notifications (recipient_office_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (recipient_office_id, is_read);
 `;
 
 export function getDatabaseDisplayInfo(): { host: string; port: string; database: string } {
@@ -1093,4 +1115,114 @@ export async function getSystemSettings() {
     getSetting<ApprovalPathTemplate[]>('approval_templates', []),
   ]);
   return { duplicateRules, notificationRules, duplicateMetrics, templates };
+}
+
+// ---------- COMPLETION NOTIFICATIONS ----------
+
+interface NotificationRow {
+  id: string;
+  recipient_office_id: string;
+  recipient_user_id: string | null;
+  document_id: string;
+  tracking_number: string;
+  document_title: string;
+  document_type: string;
+  final_office_name: string;
+  final_signed_by: string;
+  final_signed_file_name: string;
+  final_signed_file_size: string;
+  final_signed_stored_name: string | null;
+  message: string;
+  is_read: boolean;
+  created_at: Date | string;
+  read_at: Date | string | null;
+}
+
+function mapNotificationRow(row: NotificationRow): CompletionNotification {
+  return {
+    id: row.id,
+    recipientOfficeId: row.recipient_office_id,
+    recipientUserId: row.recipient_user_id ?? undefined,
+    documentId: row.document_id,
+    trackingNumber: row.tracking_number,
+    documentTitle: row.document_title,
+    documentType: row.document_type,
+    finalOfficeName: row.final_office_name,
+    finalSignedBy: row.final_signed_by,
+    finalSignedFileName: row.final_signed_file_name,
+    finalSignedFileSize: row.final_signed_file_size,
+    finalSignedStoredName: row.final_signed_stored_name ?? undefined,
+    message: row.message,
+    isRead: Boolean(row.is_read),
+    createdAt:
+      row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    readAt: row.read_at
+      ? row.read_at instanceof Date
+        ? row.read_at.toISOString()
+        : String(row.read_at)
+      : undefined,
+  };
+}
+
+export async function getAllNotifications(): Promise<CompletionNotification[]> {
+  const res = await pool.query<NotificationRow>(
+    'SELECT * FROM notifications ORDER BY created_at DESC LIMIT 200'
+  );
+  return res.rows.map(mapNotificationRow);
+}
+
+export async function createCompletionNotification(
+  entry: Omit<CompletionNotification, 'id' | 'isRead' | 'createdAt' | 'readAt'>
+): Promise<CompletionNotification> {
+  const id = `notif-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  const createdAt = new Date().toISOString();
+  await pool.query(
+    `INSERT INTO notifications (
+      id, recipient_office_id, recipient_user_id, document_id, tracking_number,
+      document_title, document_type, final_office_name, final_signed_by,
+      final_signed_file_name, final_signed_file_size, final_signed_stored_name,
+      message, is_read, created_at
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,FALSE,$14)`,
+    [
+      id,
+      entry.recipientOfficeId,
+      entry.recipientUserId ?? null,
+      entry.documentId,
+      entry.trackingNumber,
+      entry.documentTitle,
+      entry.documentType,
+      entry.finalOfficeName,
+      entry.finalSignedBy,
+      entry.finalSignedFileName,
+      entry.finalSignedFileSize,
+      entry.finalSignedStoredName ?? null,
+      entry.message,
+      createdAt,
+    ]
+  );
+  return {
+    ...entry,
+    id,
+    isRead: false,
+    createdAt,
+  };
+}
+
+export async function markNotificationReadInDb(notificationId: string): Promise<void> {
+  await pool.query(
+    `UPDATE notifications SET is_read = TRUE, read_at = COALESCE(read_at, NOW()) WHERE id = $1`,
+    [notificationId]
+  );
+}
+
+export async function markAllNotificationsReadForOfficeInDb(
+  officeId: string,
+  userId: string
+): Promise<void> {
+  await pool.query(
+    `UPDATE notifications
+     SET is_read = TRUE, read_at = COALESCE(read_at, NOW())
+     WHERE is_read = FALSE AND (recipient_office_id = $1 OR recipient_user_id = $2)`,
+    [officeId, userId]
+  );
 }

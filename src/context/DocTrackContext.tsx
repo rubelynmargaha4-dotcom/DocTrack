@@ -8,6 +8,7 @@ import { api, type AuthConfigResponse, type BootstrapState } from '../services/a
 import type {
   ApprovalPathTemplate,
   AuditLogEntry,
+  CompletionNotification,
   DocumentPriority,
   DocumentRecord,
   DocumentTypeItem,
@@ -71,6 +72,9 @@ interface DocTrackContextValue {
   templates: ApprovalPathTemplate[];
   documents: DocumentRecord[];
   finishedReviews: FinishedReviewRecord[];
+  notifications: CompletionNotification[];
+  markNotificationRead: (notificationId: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
   duplicateRules: DuplicateRuleSettings;
   notificationRules: NotificationRuleSettings;
   duplicateMetrics: DuplicateMetrics;
@@ -267,6 +271,7 @@ const EMPTY_STATE: BootstrapState = {
   templates: [],
   documents: [],
   finishedReviews: [],
+  notifications: [],
   duplicateRules: createDefaultDuplicateRules(),
   notificationRules: createDefaultNotificationRules(),
   duplicateMetrics: createEmptyDuplicateMetrics(),
@@ -905,6 +910,24 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   };
 
+  const markNotificationRead = async (notificationId: string) => {
+    try {
+      const res = await api.markNotificationRead(notificationId);
+      setState(res.state);
+    } catch {
+      // ignore transient errors
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      const res = await api.markAllNotificationsRead();
+      setState(res.state);
+    } catch {
+      // ignore transient errors
+    }
+  };
+
   return (
     <DocTrackContext.Provider
       value={{
@@ -927,6 +950,9 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         templates: state.templates,
         documents: state.documents,
         finishedReviews: state.finishedReviews,
+        notifications: state.notifications ?? [],
+        markNotificationRead,
+        markAllNotificationsRead,
         duplicateRules: state.duplicateRules,
         notificationRules: state.notificationRules,
         duplicateMetrics: state.duplicateMetrics,

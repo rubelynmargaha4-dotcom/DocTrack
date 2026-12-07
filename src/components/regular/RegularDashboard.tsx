@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Download,
   FilePlus2,
   FileSearch,
   FileText,
@@ -12,9 +13,11 @@ import {
 import { useDocTrack } from '../../context/DocTrackContext';
 import { formatDurationHours, formatShortDate, hoursSince } from '../../utils/fileUtils';
 import { DocumentStatusBadge, PriorityBadge } from '../common/StatusBadge';
+import { CompletionNotificationsBanner } from '../shared/CompletionNotificationsBanner';
 
 export const RegularDashboard: React.FC = () => {
-  const { currentUser, documents, setActiveNav, openTrackingFor } = useDocTrack();
+  const { currentUser, documents, setActiveNav, openTrackingFor, downloadSignedFile } =
+    useDocTrack();
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [quickTrackInput, setQuickTrackInput] = useState('');
 
@@ -52,6 +55,9 @@ export const RegularDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Originating Office Completion Notifications */}
+      <CompletionNotificationsBanner />
+
       {/* Welcome Banner + Shortcuts */}
       <div className="rounded-2xl border border-chmsu-200 bg-gradient-to-br from-chmsu-900 via-chmsu-800 to-chmsu-700 p-6 text-white shadow-sm">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -301,14 +307,38 @@ export const RegularDashboard: React.FC = () => {
                         {formatShortDate(doc.submittedAt)}
                       </td>
                       <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openTrackingFor(doc.trackingNumber)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-chmsu-200 bg-chmsu-50 px-3 py-1.5 text-xs font-semibold text-chmsu-800 transition hover:bg-chmsu-700 hover:text-white cursor-pointer"
-                        >
-                          Track
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {doc.status === 'Completed' && doc.finalSignedFileName && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadSignedFile({
+                                  trackingNumber: doc.trackingNumber,
+                                  title: doc.title,
+                                  signedFileName: doc.finalSignedFileName!,
+                                  signedStoredName: doc.finalSignedStoredName,
+                                  signedBy: doc.finalSignedBy || 'Final Approver',
+                                  signedAt: doc.finalSignedAt || doc.updatedAt,
+                                  officeName:
+                                    doc.approvalPath[doc.approvalPath.length - 1]?.officeName ||
+                                    'CHMSU Talisay Campus',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800 cursor-pointer"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              Final File
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openTrackingFor(doc.trackingNumber)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-chmsu-200 bg-chmsu-50 px-3 py-1.5 text-xs font-semibold text-chmsu-800 transition hover:bg-chmsu-700 hover:text-white cursor-pointer"
+                          >
+                            Track
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

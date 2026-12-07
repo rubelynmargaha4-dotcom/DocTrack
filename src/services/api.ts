@@ -1,6 +1,7 @@
 import type {
   ApprovalPathTemplate,
   AuditLogEntry,
+  CompletionNotification,
   DocumentRecord,
   DocumentTypeItem,
   DuplicateMatchResult,
@@ -23,6 +24,7 @@ export interface BootstrapState {
   templates: ApprovalPathTemplate[];
   documents: DocumentRecord[];
   finishedReviews: FinishedReviewRecord[];
+  notifications: CompletionNotification[];
   duplicateRules: DuplicateRuleSettings;
   notificationRules: NotificationRuleSettings;
   duplicateMetrics: DuplicateMetrics;
@@ -420,4 +422,15 @@ export const api = {
       `/api/admin/document-types/${encodeURIComponent(typeId)}`,
       { method: 'DELETE' }
     ),
+
+  markNotificationRead: (notificationId: string) =>
+    requestJson<{ ok: boolean; state: BootstrapState }>(
+      `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: 'POST' }
+    ),
+
+  markAllNotificationsRead: () =>
+    requestJson<{ ok: boolean; state: BootstrapState }>('/api/notifications/read-all', {
+      method: 'POST',
+    }),
 };

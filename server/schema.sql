@@ -112,3 +112,25 @@ CREATE TABLE IF NOT EXISTS stored_files (
   content BYTEA NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  recipient_office_id TEXT NOT NULL,
+  recipient_user_id TEXT,
+  document_id TEXT NOT NULL,
+  tracking_number TEXT NOT NULL,
+  document_title TEXT NOT NULL,
+  document_type TEXT NOT NULL,
+  final_office_name TEXT NOT NULL,
+  final_signed_by TEXT NOT NULL,
+  final_signed_file_name TEXT NOT NULL,
+  final_signed_file_size TEXT NOT NULL,
+  final_signed_stored_name TEXT,
+  message TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  read_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_office ON notifications (recipient_office_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (recipient_office_id, is_read);

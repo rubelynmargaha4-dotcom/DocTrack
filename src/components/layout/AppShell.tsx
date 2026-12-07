@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Archive,
   BarChart3,
+  Bell,
   BellRing,
+  Check,
   CheckCircle2,
   ClipboardList,
   CopyCheck,
+  Download,
+  Eye,
   FilePlus2,
   FileSearch,
   FileText,
@@ -28,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useDocTrack } from '../../context/DocTrackContext';
 import type { NavSection } from '../../types/doctrack';
+import { formatDateTime } from '../../utils/fileUtils';
 import { ChmsuSeal, RoleBadge } from '../common/StatusBadge';
 
 interface NavItem {
@@ -44,6 +49,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setActiveNav,
     documents,
     finishedReviews,
+    notifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    previewStoredFile,
+    downloadSignedFile,
     signOut,
     refreshState,
     updateProfile,
@@ -56,6 +66,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickTrack, setQuickTrack] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleClickOutside = (ev: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(ev.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [notifOpen]);
 
   // Account Settings Modal
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -83,6 +106,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const officeFinishedCount = finishedReviews.filter(
     (r) => r.officeId === currentUser.officeId
   ).length;
+
+  const myNotifications = notifications.filter(
+    (n) =>
+      n.recipientOfficeId === currentUser.officeId || n.recipientUserId === currentUser.id
+  );
+  const unreadNotifCount = myNotifications.filter((n) => !n.isRead).length;
 
   const archivedCount = documents.filter((d) => {
     if (d.status !== 'Completed' && !d.archivedAt) return false;
@@ -446,6 +475,145 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   className="ml-2 w-52 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
                 />
               </form>
+
+              {/* Completion Notifications Bell */}
+              <div ref={notifRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((v) => !v)}
+                  title="Completed document notifications"
+                  className={`relative inline-flex items-center justify-center rounded-lg border p-2 transition cursor-pointer ${
+                    unreadNotifCount > 0
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-chmsu-800'
+                  }`}
+                  aria-label="Notifications"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  {unreadNotifCount > 0 && (
+                    <span className="absolute -right-1.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-xs">
+                      {unreadNotifCount}
+                    </span>
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl z-50">
+                    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <BellRing className="h-4 w-4 text-emerald-700" />
+                        <span className="font-display text-xs font-extrabold text-slate-900">
+                          Office Notifications
+                        </span>
+                        {unreadNotifCount > 0 && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                            {unreadNotifCount} new
+                          </span>
+                        )}
+                      </div>
+                      {unreadNotifCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void markAllNotificationsRead()}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-chmsu-700 hover:underline cursor-pointer"
+                        >
+                          <Check className="h-3 w-3" />
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
+                      {myNotifications.length === 0 ? (
+                        <div className="px-4 py-8 text-center text-xs text-slate-500">
+                          No completed document notifications for {currentUser.officeName} yet.
+                        </div>
+                      ) : (
+                        myNotifications.map((notif) => (
+                          <div
+                            key={notif.id}
+                            className={`p-3.5 text-xs transition ${
+                              notif.isRead ? 'bg-white' : 'bg-emerald-50/50'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                {!notif.isRead && (
+                                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+                                )}
+                                <span className="font-mono-code text-[11px] font-bold text-chmsu-800">
+                                  {notif.trackingNumber}
+                                </span>
+                              </div>
+                              <span className="text-[10px] text-slate-400">
+                                {formatDateTime(notif.createdAt)}
+                              </span>
+                            </div>
+                            <div className="mt-1 font-bold text-slate-900">
+                              {notif.documentTitle}
+                            </div>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                              Final approval completed by <strong>{notif.finalOfficeName}</strong> (
+                              {notif.finalSignedBy}).
+                            </p>
+                            <div className="mt-1.5 truncate rounded-md bg-slate-100 px-2 py-1 font-mono-code text-[10px] text-slate-700">
+                              Final file: {notif.finalSignedFileName} ({notif.finalSignedFileSize})
+                            </div>
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                              {notif.finalSignedStoredName && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    previewStoredFile(
+                                      notif.finalSignedStoredName!,
+                                      notif.finalSignedFileName
+                                    );
+                                    void markNotificationRead(notif.id);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  Review
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  downloadSignedFile({
+                                    trackingNumber: notif.trackingNumber,
+                                    title: notif.documentTitle,
+                                    signedFileName: notif.finalSignedFileName,
+                                    signedStoredName: notif.finalSignedStoredName,
+                                    signedBy: notif.finalSignedBy,
+                                    signedAt: notif.createdAt,
+                                    officeName: notif.finalOfficeName,
+                                  });
+                                  void markNotificationRead(notif.id);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800 cursor-pointer"
+                              >
+                                <Download className="h-3 w-3" />
+                                Download
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  openTrackingFor(notif.trackingNumber);
+                                  void markNotificationRead(notif.id);
+                                  setNotifOpen(false);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                              >
+                                Track
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"

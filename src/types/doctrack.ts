@@ -237,6 +237,25 @@ export interface AuditLogEntry {
   details: Record<string, string | number | boolean>;
 }
 
+export interface CompletionNotification {
+  id: string;
+  recipientOfficeId: string;
+  recipientUserId?: string;
+  documentId: string;
+  trackingNumber: string;
+  documentTitle: string;
+  documentType: string;
+  finalOfficeName: string;
+  finalSignedBy: string;
+  finalSignedFileName: string;
+  finalSignedFileSize: string;
+  finalSignedStoredName?: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+  readAt?: string;
+}
+
 export interface DuplicateMetrics {
   exactMatchesDetected: number;
   similarMatchesDetected: number;

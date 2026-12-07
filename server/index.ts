@@ -29,6 +29,7 @@ import {
   countAllUsers,
   countDocumentTypesInFolder,
   countUsersInOffice,
+  createCompletionNotification,
   createDocumentType,
   createFolder,
   createOffice,
@@ -44,6 +45,7 @@ import {
   getAllDocumentTypes,
   getAllFinishedReviews,
   getAllFolders,
+  getAllNotifications,
   getAllOffices,
   getAllOfficesWithMetrics,
   getAllUsers,
@@ -62,6 +64,8 @@ import {
   insertFinishedReview,
   linkGoogleSub,
   mapUserRow,
+  markAllNotificationsReadForOfficeInDb,
+  markNotificationReadInDb,
   pool,
   resolveOrCreateOffice,
   saveDocument,
@@ -189,16 +193,25 @@ function isDocumentArchived(doc: DocumentRecord): boolean {
 }
 
 async function buildBootstrapPayload() {
-  const [users, documents, finishedReviews, settings, auditLogs, folders, documentTypes] =
-    await Promise.all([
-      getAllUsers(),
-      getAllDocuments(),
-      getAllFinishedReviews(),
-      getSystemSettings(),
-      getAllAuditLogs(),
-      getAllFolders(),
-      getAllDocumentTypes(),
-    ]);
+  const [
+    users,
+    documents,
+    finishedReviews,
+    settings,
+    auditLogs,
+    folders,
+    documentTypes,
+    notifications,
+  ] = await Promise.all([
+    getAllUsers(),
+    getAllDocuments(),
+    getAllFinishedReviews(),
+    getSystemSettings(),
+    getAllAuditLogs(),
+    getAllFolders(),
+    getAllDocumentTypes(),
+    getAllNotifications(),
+  ]);
   const offices = await getAllOfficesWithMetrics(documents);
 
   return {
@@ -209,6 +222,7 @@ async function buildBootstrapPayload() {
     templates: settings.templates,
     documents,
     finishedReviews,
+    notifications,
     duplicateRules: settings.duplicateRules,
     notificationRules: settings.notificationRules,
     duplicateMetrics: settings.duplicateMetrics,
@@ -277,6 +291,20 @@ app.get('/api/auth/me', optionalAuth, async (req: AuthedRequest, res) => {
 
 app.get('/api/state', requireAuth, async (req: AuthedRequest, res) => {
   res.json({ user: req.user, state: await buildBootstrapPayload() });
+});
+
+// ---------- NOTIFICATION ENDPOINTS ----------
+
+app.post('/api/notifications/:id/read', requireAuth, async (req: AuthedRequest, res) => {
+  const notifId = String(req.params.id);
+  await markNotificationReadInDb(notifId);
+  res.json({ ok: true, state: await buildBootstrapPayload() });
+});
+
+app.post('/api/notifications/read-all', requireAuth, async (req: AuthedRequest, res) => {
+  const actor = req.user!;
+  await markAllNotificationsReadForOfficeInDb(actor.officeId, actor.id);
+  res.json({ ok: true, state: await buildBootstrapPayload() });
 });
 
 app.patch('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
@@ -1593,6 +1621,23 @@ app.post('/api/documents/:id/release', requireAuth, async (req: AuthedRequest, r
     releasedToday: true,
   };
   await insertFinishedReview(finishedRec);
+
+  if (!hasNext) {
+    await createCompletionNotification({
+      recipientOfficeId: target.originatingOfficeId,
+      recipientUserId: target.submittedByUserId,
+      documentId: target.id,
+      trackingNumber: target.trackingNumber,
+      documentTitle: target.title,
+      documentType: target.documentType,
+      finalOfficeName: actor.officeName,
+      finalSignedBy: actor.name,
+      finalSignedFileName: signedName,
+      finalSignedFileSize: signedSize,
+      finalSignedStoredName: signedStoredName,
+      message: `Your document "${target.title}" (${target.trackingNumber}) has been fully approved by ${actor.officeName} (Final Approver). The final signed file is ready for review and download.`,
+    });
+  }
 
   await appendAuditLog({
     userId: actor.id,

@@ -516,6 +516,27 @@ CREATE TABLE IF NOT EXISTS stored_files (
   content BYTEA NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  recipient_office_id TEXT NOT NULL,
+  recipient_user_id TEXT,
+  document_id TEXT NOT NULL,
+  tracking_number TEXT NOT NULL,
+  document_title TEXT NOT NULL,
+  document_type TEXT NOT NULL,
+  final_office_name TEXT NOT NULL,
+  final_signed_by TEXT NOT NULL,
+  final_signed_file_name TEXT NOT NULL,
+  final_signed_file_size TEXT NOT NULL,
+  final_signed_stored_name TEXT,
+  message TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  read_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_office ON notifications (recipient_office_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (recipient_office_id, is_read);
 `;
 function getDatabaseDisplayInfo() {
   try {
@@ -1183,6 +1204,80 @@ async function getSystemSettings() {
   ]);
   return { duplicateRules, notificationRules, duplicateMetrics, templates };
 }
+function mapNotificationRow(row) {
+  return {
+    id: row.id,
+    recipientOfficeId: row.recipient_office_id,
+    recipientUserId: row.recipient_user_id ?? void 0,
+    documentId: row.document_id,
+    trackingNumber: row.tracking_number,
+    documentTitle: row.document_title,
+    documentType: row.document_type,
+    finalOfficeName: row.final_office_name,
+    finalSignedBy: row.final_signed_by,
+    finalSignedFileName: row.final_signed_file_name,
+    finalSignedFileSize: row.final_signed_file_size,
+    finalSignedStoredName: row.final_signed_stored_name ?? void 0,
+    message: row.message,
+    isRead: Boolean(row.is_read),
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    readAt: row.read_at ? row.read_at instanceof Date ? row.read_at.toISOString() : String(row.read_at) : void 0
+  };
+}
+async function getAllNotifications() {
+  const res = await pool.query(
+    "SELECT * FROM notifications ORDER BY created_at DESC LIMIT 200"
+  );
+  return res.rows.map(mapNotificationRow);
+}
+async function createCompletionNotification(entry) {
+  const id = `notif-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
+  const createdAt = (/* @__PURE__ */ new Date()).toISOString();
+  await pool.query(
+    `INSERT INTO notifications (
+      id, recipient_office_id, recipient_user_id, document_id, tracking_number,
+      document_title, document_type, final_office_name, final_signed_by,
+      final_signed_file_name, final_signed_file_size, final_signed_stored_name,
+      message, is_read, created_at
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,FALSE,$14)`,
+    [
+      id,
+      entry.recipientOfficeId,
+      entry.recipientUserId ?? null,
+      entry.documentId,
+      entry.trackingNumber,
+      entry.documentTitle,
+      entry.documentType,
+      entry.finalOfficeName,
+      entry.finalSignedBy,
+      entry.finalSignedFileName,
+      entry.finalSignedFileSize,
+      entry.finalSignedStoredName ?? null,
+      entry.message,
+      createdAt
+    ]
+  );
+  return {
+    ...entry,
+    id,
+    isRead: false,
+    createdAt
+  };
+}
+async function markNotificationReadInDb(notificationId) {
+  await pool.query(
+    `UPDATE notifications SET is_read = TRUE, read_at = COALESCE(read_at, NOW()) WHERE id = $1`,
+    [notificationId]
+  );
+}
+async function markAllNotificationsReadForOfficeInDb(officeId, userId) {
+  await pool.query(
+    `UPDATE notifications
+     SET is_read = TRUE, read_at = COALESCE(read_at, NOW())
+     WHERE is_read = FALSE AND (recipient_office_id = $1 OR recipient_user_id = $2)`,
+    [officeId, userId]
+  );
+}
 
 // server/index.ts
 var app = express();
@@ -1271,14 +1366,24 @@ function isDocumentArchived(doc) {
   return Boolean(doc.archivedAt || doc.status === "Completed");
 }
 async function buildBootstrapPayload() {
-  const [users, documents, finishedReviews, settings, auditLogs, folders, documentTypes] = await Promise.all([
+  const [
+    users,
+    documents,
+    finishedReviews,
+    settings,
+    auditLogs,
+    folders,
+    documentTypes,
+    notifications
+  ] = await Promise.all([
     getAllUsers(),
     getAllDocuments(),
     getAllFinishedReviews(),
     getSystemSettings(),
     getAllAuditLogs(),
     getAllFolders(),
-    getAllDocumentTypes()
+    getAllDocumentTypes(),
+    getAllNotifications()
   ]);
   const offices = await getAllOfficesWithMetrics(documents);
   return {
@@ -1289,6 +1394,7 @@ async function buildBootstrapPayload() {
     templates: settings.templates,
     documents,
     finishedReviews,
+    notifications,
     duplicateRules: settings.duplicateRules,
     notificationRules: settings.notificationRules,
     duplicateMetrics: settings.duplicateMetrics,
@@ -1348,6 +1454,16 @@ app.get("/api/auth/me", optionalAuth, async (req, res) => {
 });
 app.get("/api/state", requireAuth, async (req, res) => {
   res.json({ user: req.user, state: await buildBootstrapPayload() });
+});
+app.post("/api/notifications/:id/read", requireAuth, async (req, res) => {
+  const notifId = String(req.params.id);
+  await markNotificationReadInDb(notifId);
+  res.json({ ok: true, state: await buildBootstrapPayload() });
+});
+app.post("/api/notifications/read-all", requireAuth, async (req, res) => {
+  const actor = req.user;
+  await markAllNotificationsReadForOfficeInDb(actor.officeId, actor.id);
+  res.json({ ok: true, state: await buildBootstrapPayload() });
 });
 app.patch("/api/auth/profile", requireAuth, async (req, res) => {
   try {
@@ -2440,6 +2556,22 @@ app.post("/api/documents/:id/release", requireAuth, async (req, res) => {
     releasedToday: true
   };
   await insertFinishedReview(finishedRec);
+  if (!hasNext) {
+    await createCompletionNotification({
+      recipientOfficeId: target.originatingOfficeId,
+      recipientUserId: target.submittedByUserId,
+      documentId: target.id,
+      trackingNumber: target.trackingNumber,
+      documentTitle: target.title,
+      documentType: target.documentType,
+      finalOfficeName: actor.officeName,
+      finalSignedBy: actor.name,
+      finalSignedFileName: signedName,
+      finalSignedFileSize: signedSize,
+      finalSignedStoredName: signedStoredName,
+      message: `Your document "${target.title}" (${target.trackingNumber}) has been fully approved by ${actor.officeName} (Final Approver). The final signed file is ready for review and download.`
+    });
+  }
   await appendAuditLog({
     userId: actor.id,
     userName: actor.name,

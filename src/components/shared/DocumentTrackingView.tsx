@@ -9,6 +9,8 @@ import {
   FileCheck,
   FileSearch,
   FileText,
+  Inbox,
+  Info,
   Layers,
   Loader2,
   Paperclip,
@@ -34,7 +36,10 @@ export const DocumentTrackingView: React.FC = () => {
     documents,
     notificationRules,
     trackingPrefill,
+    clearTrackingPrefill,
     recordDocumentView,
+    acknowledgeReceipt,
+    openInboxForDocument,
     downloadSignedFile,
     downloadStoredOrGeneratedFile,
     previewStoredFile,
@@ -45,7 +50,11 @@ export const DocumentTrackingView: React.FC = () => {
   const [selectedTracking, setSelectedTracking] = useState(
     trackingPrefill || documents[0]?.trackingNumber || ''
   );
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'COMPLETED' | 'RETURNED'>(
+    'ALL'
+  );
   const [notFoundError, setNotFoundError] = useState('');
+  const [ackBusy, setAckBusy] = useState(false);
 
   // Revise & Resubmit Modal State
   const [resubmitOpen, setResubmitOpen] = useState(false);
@@ -55,31 +64,74 @@ export const DocumentTrackingView: React.FC = () => {
   const [resubmitBusy, setResubmitBusy] = useState(false);
   const [resubmitError, setResubmitError] = useState('');
 
+  // Apply external prefill ONCE when triggered (e.g., from dashboard "Track" or top search bar),
+  // then clear it immediately so the user can freely switch to any other document.
   useEffect(() => {
     if (trackingPrefill) {
-      setQuery(trackingPrefill);
-      setSelectedTracking(trackingPrefill);
-      setNotFoundError('');
-    } else if (!selectedTracking && documents.length > 0) {
+      const q = trackingPrefill.trim().toLowerCase();
+      const matched =
+        documents.find((d) => d.trackingNumber.toLowerCase() === q) ??
+        documents.find(
+          (d) =>
+            d.trackingNumber.toLowerCase().includes(q) ||
+            d.title.toLowerCase().includes(q)
+        );
+      if (matched) {
+        setQuery(matched.trackingNumber);
+        setSelectedTracking(matched.trackingNumber);
+        setNotFoundError('');
+      } else {
+        setQuery(trackingPrefill);
+        setSelectedTracking(trackingPrefill);
+        setNotFoundError(
+          documents.length > 0
+            ? `No CHMSU Talisay Campus record found matching "${trackingPrefill}".`
+            : ''
+        );
+      }
+      clearTrackingPrefill();
+    }
+  }, [trackingPrefill, clearTrackingPrefill, documents]);
+
+  // Default to the newest document only if nothing is selected yet.
+  useEffect(() => {
+    if (!selectedTracking && !trackingPrefill && documents.length > 0) {
       setQuery(documents[0].trackingNumber);
       setSelectedTracking(documents[0].trackingNumber);
     }
-  }, [trackingPrefill, documents, selectedTracking]);
+  }, [documents, selectedTracking, trackingPrefill]);
 
   const activeDoc = documents.find(
     (d) => d.trackingNumber.toLowerCase() === selectedTracking.trim().toLowerCase()
   );
 
+  const filteredTrackableDocs = documents.filter((doc) => {
+    if (statusFilter === 'PENDING') {
+      return doc.status !== 'Completed' && doc.status !== 'Returned';
+    }
+    if (statusFilter === 'COMPLETED') {
+      return doc.status === 'Completed';
+    }
+    if (statusFilter === 'RETURNED') {
+      return doc.status === 'Returned';
+    }
+    return true;
+  });
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
-    const found = documents.find(
-      (d) =>
-        d.trackingNumber.toLowerCase() === trimmed.toLowerCase() ||
-        d.trackingNumber.toLowerCase().includes(trimmed.toLowerCase()) ||
-        d.title.toLowerCase().includes(trimmed.toLowerCase())
-    );
+    const q = trimmed.toLowerCase();
+    const found =
+      documents.find((d) => d.trackingNumber.toLowerCase() === q) ??
+      documents.find(
+        (d) =>
+          d.trackingNumber.toLowerCase().includes(q) ||
+          d.title.toLowerCase().includes(q) ||
+          d.documentType.toLowerCase().includes(q) ||
+          d.originatingOfficeName.toLowerCase().includes(q)
+      );
     if (!found) {
       setNotFoundError(`No CHMSU Talisay Campus record found matching "${trimmed}".`);
       return;
@@ -91,11 +143,33 @@ export const DocumentTrackingView: React.FC = () => {
   };
 
   const quickSelect = (trackingNumber: string) => {
+    if (!trackingNumber) return;
     setQuery(trackingNumber);
     setSelectedTracking(trackingNumber);
     setNotFoundError('');
     const found = documents.find((d) => d.trackingNumber === trackingNumber);
     if (found) recordDocumentView(found);
+  };
+
+  const activeCurrentStep = activeDoc ? activeDoc.approvalPath[activeDoc.currentStepIndex] : null;
+  const isAtCurrentUsersOffice = Boolean(
+    activeDoc &&
+      activeCurrentStep &&
+      currentUser &&
+      activeCurrentStep.officeId === currentUser.officeId &&
+      (activeDoc.status === 'Awaiting Receipt' ||
+        activeDoc.status === 'In Review' ||
+        activeDoc.status === 'Approved')
+  );
+
+  const handleQuickAcknowledge = async () => {
+    if (!activeDoc) return;
+    setAckBusy(true);
+    try {
+      await acknowledgeReceipt(activeDoc.id);
+    } finally {
+      setAckBusy(false);
+    }
   };
 
   const timeInOfficeHrs = activeDoc ? hoursSince(activeDoc.currentOfficeEnteredAt) : 0;
@@ -181,26 +255,87 @@ export const DocumentTrackingView: React.FC = () => {
           </button>
         </form>
 
-        {/* Recent Tracked Documents from PostgreSQL */}
+        {/* All Documents Selector & Filterable Quick Picker */}
         {documents.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Recent Documents:
-            </span>
-            {documents.slice(0, 5).map((doc) => (
-              <button
-                key={doc.id}
-                type="button"
-                onClick={() => quickSelect(doc.trackingNumber)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                  selectedTracking === doc.trackingNumber
-                    ? 'border-chmsu-600 bg-chmsu-50 text-chmsu-900'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-chmsu-400'
-                }`}
-              >
-                {doc.trackingNumber} ({doc.status})
-              </button>
-            ))}
+          <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Filter:
+                </span>
+                {(
+                  [
+                    { id: 'ALL', label: `All (${documents.length})` },
+                    {
+                      id: 'PENDING',
+                      label: `Pending (${documents.filter((d) => d.status !== 'Completed' && d.status !== 'Returned').length})`,
+                    },
+                    {
+                      id: 'COMPLETED',
+                      label: `Completed (${documents.filter((d) => d.status === 'Completed').length})`,
+                    },
+                    {
+                      id: 'RETURNED',
+                      label: `Returned (${documents.filter((d) => d.status === 'Returned').length})`,
+                    },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setStatusFilter(item.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                      statusFilter === item.id
+                        ? 'bg-chmsu-700 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="shrink-0 text-[11px] font-semibold text-slate-500">
+                  Jump to Document:
+                </label>
+                <select
+                  value={activeDoc?.trackingNumber ?? ''}
+                  onChange={(e) => quickSelect(e.target.value)}
+                  className="max-w-xs rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-chmsu-600 focus:bg-white focus:outline-none"
+                >
+                  {!activeDoc && <option value="">-- Select a Document --</option>}
+                  {filteredTrackableDocs.map((doc) => (
+                    <option key={doc.id} value={doc.trackingNumber}>
+                      {doc.trackingNumber} · {doc.title} ({doc.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {filteredTrackableDocs.length > 0 ? (
+              <div className="flex max-h-28 flex-wrap items-center gap-2 overflow-y-auto pr-1">
+                {filteredTrackableDocs.map((doc) => (
+                  <button
+                    key={doc.id}
+                    type="button"
+                    onClick={() => quickSelect(doc.trackingNumber)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                      selectedTracking.toLowerCase() === doc.trackingNumber.toLowerCase()
+                        ? 'border-chmsu-600 bg-chmsu-50 text-chmsu-900 ring-1 ring-chmsu-600/20'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-chmsu-400'
+                    }`}
+                  >
+                    {doc.trackingNumber} ({doc.status})
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">
+                No documents match this status filter.
+              </div>
+            )}
           </div>
         )}
 
@@ -213,6 +348,76 @@ export const DocumentTrackingView: React.FC = () => {
 
       {activeDoc && (
         <>
+          {/* Receiving Office Quick Action Banner (for Approvers) or Role Guidance (for Regular Users) */}
+          {isAtCurrentUsersOffice && currentUser?.role === 'approver' && (
+            <div className="rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-white to-amber-50/70 p-5 shadow-xs">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white">
+                    <Inbox className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-amber-800">
+                      Assigned to Your Office · {activeCurrentStep?.officeName}
+                    </div>
+                    <h3 className="font-display text-base font-extrabold text-slate-900">
+                      {activeDoc.status === 'Awaiting Receipt'
+                        ? 'Document Awaiting Your Office Receipt Acknowledgement'
+                        : 'Document Currently Active in Your Review Inbox'}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {activeDoc.status === 'Awaiting Receipt'
+                        ? 'Acknowledge receipt to move this document into active review, or open it directly in your Review Inbox.'
+                        : 'Open this document in your Review Inbox to approve, upload the signed copy, return, or release it.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {activeDoc.status === 'Awaiting Receipt' && (
+                    <button
+                      type="button"
+                      disabled={ackBusy}
+                      onClick={handleQuickAcknowledge}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
+                    >
+                      {ackBusy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4" />
+                      )}
+                      Acknowledge Office Receipt
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openInboxForDocument(activeDoc.id)}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-chmsu-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-chmsu-800 cursor-pointer"
+                  >
+                    <Inbox className="h-4 w-4" />
+                    Open in Review Inbox
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isAtCurrentUsersOffice && currentUser?.role === 'regular' && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 shadow-xs">
+              <div className="flex items-start gap-3">
+                <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                <div className="text-xs leading-relaxed text-amber-950">
+                  <strong>Routed to {activeCurrentStep?.officeName} — Approver Role Required:</strong>{' '}
+                  This document is waiting for your office, but your account is currently set to{' '}
+                  <strong>Regular User</strong> (submit/track only). To acknowledge receipt, see the{' '}
+                  <strong>Review Inbox</strong>, and approve/return documents for this office, sign in
+                  with an <strong>Office Staff / Approver</strong> account or ask an Administrator to
+                  change this account&apos;s role to <strong>Office Approver</strong> in{' '}
+                  <em>Users &amp; Roles</em>.
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Completed Document Final Signed-File Download Banner */}
           {activeDoc.status === 'Completed' && activeDoc.finalSignedFileName && (
             <div className="rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 via-chmsu-50 to-white p-5 shadow-xs">

@@ -58,6 +58,7 @@ interface DocTrackContextValue {
   setActiveNav: (nav: NavSection) => void;
   trackingPrefill: string;
   openTrackingFor: (trackingNumber: string) => void;
+  clearTrackingPrefill: () => void;
   inboxSelectedDocId: string | null;
   setInboxSelectedDocId: (docId: string | null) => void;
   openInboxForDocument: (docId: string) => void;
@@ -335,6 +336,8 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const applyAuthSession = (user: UserAccount, nextState: BootstrapState, toastTitle: string, toastDesc: string) => {
     setCurrentUser(user);
     setState(nextState);
+    setTrackingPrefill('');
+    setInboxSelectedDocId(null);
     setActiveNav(getDefaultNavForRole(user.role));
     pushToast({
       type: 'success',
@@ -388,6 +391,7 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // clear local session regardless
     }
     setCurrentUser(null);
+    setTrackingPrefill('');
     setInboxSelectedDocId(null);
     await refreshAuthConfig();
     pushToast({
@@ -428,6 +432,10 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       title: 'Password updated',
       description: 'Use your new password the next time you sign in.',
     });
+  };
+
+  const clearTrackingPrefill = () => {
+    setTrackingPrefill('');
   };
 
   const openTrackingFor = (trackingNumber: string) => {
@@ -892,6 +900,7 @@ export const DocTrackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setActiveNav,
         trackingPrefill,
         openTrackingFor,
+        clearTrackingPrefill,
         inboxSelectedDocId,
         setInboxSelectedDocId,
         openInboxForDocument,
